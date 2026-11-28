@@ -1,13 +1,19 @@
+import re
 from datetime import timedelta
 from decimal import Decimal
 
+from django.contrib.auth.hashers import make_password
+from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
+from django.test import override_settings
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import PropertyAssignment, TeamMembership, User
 from apps.audit.models import AuditLog
+from apps.leases.models import Tenant
 from apps.listings.services.listing_service import ListingService
 from apps.notifications.models import Notification
 from apps.properties.models import Property, Unit
@@ -22,9 +28,18 @@ from common.constants import (
     UserRole,
 )
 
-from ..models import Applicant, RentalApplication, Screening
+from ..models import (
+    Applicant,
+    ApplicantEmailVerification,
+    RentalApplication,
+    Screening,
+)
+from ..services.email_verification_service import (
+    ApplicantEmailVerificationService,
+)
 
 
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 class ApplicationsApiTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(
@@ -76,13 +91,31 @@ class ApplicationsApiTests(APITestCase):
             "current_address": "Current address in Mogadishu",
         }
 
-    def application_payload(self, email="applicant@example.com"):
+    def application_payload(
+        self,
+        email="applicant@example.com",
+        verification_token=None,
+    ):
         return {
             "listing": str(self.listing.pk),
             "applicant": self.applicant_payload(email=email),
+            "email_verification_token": verification_token
+            or self.create_verified_email_token(email),
             "move_in_date": (timezone.localdate() + timedelta(days=30)).isoformat(),
             "notes": "Application notes",
         }
+
+    def create_verified_email_token(self, email):
+        ApplicantEmailVerification.objects.create(
+            email=email.strip().lower(),
+            code_hash=make_password("123456"),
+            expires_at=timezone.now()
+            + ApplicantEmailVerificationService.CODE_TTL,
+        )
+        return ApplicantEmailVerificationService.verify_code(
+            email=email,
+            code="123456",
+        )
 
     def submit_application(self, email="applicant@example.com"):
         response = self.client.post(
@@ -130,6 +163,129 @@ class ApplicationsApiTests(APITestCase):
         application = RentalApplication.objects.get(pk=response.data["id"])
         self.assertEqual(application.status, ApplicationStatus.SUBMITTED)
         self.assertEqual(application.applicant.email, "applicant@example.com")
+
+    def test_application_submission_requires_verified_email_token(self):
+        payload = self.application_payload()
+        payload.pop("email_verification_token")
+
+        response = self.client.post(
+            reverse("applications:application-list"),
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(RentalApplication.objects.exists())
+
+    def test_public_email_verification_code_can_be_verified_once(self):
+        send_response = self.client.post(
+            reverse("applications:email-verification-send"),
+            {"email": "new-applicant@example.com"},
+            format="json",
+        )
+        self.assertEqual(send_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        code = re.search(r"code is (\d{6})", mail.outbox[0].body).group(1)
+        resend_response = self.client.post(
+            reverse("applications:email-verification-send"),
+            {"email": "new-applicant@example.com"},
+            format="json",
+        )
+        self.assertEqual(
+            resend_response.status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+        verify_response = self.client.post(
+            reverse("applications:email-verification-verify"),
+            {"email": "new-applicant@example.com", "code": code},
+            format="json",
+        )
+        self.assertEqual(verify_response.status_code, status.HTTP_200_OK)
+        token = verify_response.data["verification_token"]
+
+        payload = self.application_payload(
+            "new-applicant@example.com",
+            verification_token=token,
+        )
+        submission_response = self.client.post(
+            reverse("applications:application-list"),
+            payload,
+            format="json",
+        )
+        self.assertEqual(
+            submission_response.status_code,
+            status.HTTP_201_CREATED,
+            submission_response.data,
+        )
+        RentalApplication.objects.filter(
+            pk=submission_response.data["id"],
+        ).update(status=ApplicationStatus.WITHDRAWN)
+        replay_response = self.client.post(
+            reverse("applications:application-list"),
+            payload,
+            format="json",
+        )
+        self.assertEqual(replay_response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_invalid_email_code_increments_attempt_count(self):
+        challenge = ApplicantEmailVerification.objects.create(
+            email="invalid-code@example.com",
+            code_hash=make_password("123456"),
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+
+        with self.assertRaises(ValidationError):
+            ApplicantEmailVerificationService.verify_code(
+                email=challenge.email,
+                code="000000",
+            )
+
+        challenge.refresh_from_db()
+        self.assertEqual(challenge.attempts, 1)
+        self.assertIsNone(challenge.verified_at)
+
+    def test_expired_email_code_cannot_be_verified(self):
+        challenge = ApplicantEmailVerification.objects.create(
+            email="expired-code@example.com",
+            code_hash=make_password("123456"),
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+
+        with self.assertRaises(ValidationError):
+            ApplicantEmailVerificationService.verify_code(
+                email=challenge.email,
+                code="123456",
+            )
+
+        challenge.refresh_from_db()
+        self.assertIsNone(challenge.verified_at)
+
+    def test_new_application_notifies_owner_and_active_assigned_manager(self):
+        manager = User.objects.create_user(
+            email="application-notification-manager@example.com",
+            password="test-password",
+            role=UserRole.PROPERTY_MANAGER,
+        )
+        TeamMembership.objects.create(owner=self.owner, user=manager)
+        PropertyAssignment.objects.create(
+            property_id=self.property.pk,
+            manager=manager,
+        )
+
+        response = self.client.post(
+            reverse("applications:application-list"),
+            self.application_payload(),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        notified_users = set(
+            Notification.objects.filter(
+                title="New rental application",
+            ).values_list("user_id", flat=True)
+        )
+        self.assertEqual(notified_users, {self.owner.pk, manager.pk})
 
     def test_duplicate_active_application_is_rejected_by_email(self):
         self.submit_application()
@@ -245,6 +401,9 @@ class ApplicationsApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], ApplicationStatus.APPROVED)
         self.assertTrue(
+            Tenant.objects.filter(user=applicant_user).exists()
+        )
+        self.assertTrue(
             AuditLog.objects.filter(
                 action=AuditAction.APPLICATION_APPROVED,
                 object_id=application_id,
@@ -256,6 +415,33 @@ class ApplicationsApiTests(APITestCase):
                 user=applicant_user,
                 type=NotificationType.SYSTEM,
             ).exists()
+        )
+
+    def test_approval_creates_tenant_and_sends_password_setup_email(self):
+        application_id, screening = self.start_screening(
+            email="new-approved-tenant@example.com",
+        )
+        self.client.post(
+            reverse("applications:screening-pass", kwargs={"pk": screening.pk}),
+            {"score": 90},
+            format="json",
+        )
+
+        response = self.client.post(
+            reverse("applications:application-approve", kwargs={"pk": application_id}),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        tenant = Tenant.objects.select_related("user").get(
+            user__email="new-approved-tenant@example.com",
+        )
+        self.assertFalse(tenant.user.has_usable_password())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(
+            mail.outbox[0].subject,
+            "Set up your OmniProperties tenant account",
         )
 
     def test_application_rejection_requires_reason(self):

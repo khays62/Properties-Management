@@ -5,10 +5,16 @@ import { z } from "zod";
 
 import { Alert } from "../../../components/feedback/Alert";
 import { FormModal } from "../../../components/overlays";
-import { Input } from "../../../components/ui/Input";
+import { EntitySelector } from "../../../components/form/EntitySelector";
+import { ErrorState } from "../../../components/feedback/ErrorState";
+import { LoadingState } from "../../../components/feedback/LoadingState";
+import { EmptyState } from "../../../components/feedback/EmptyState";
 import { toastService } from "../../../services/toastService";
 import { getPropertyErrorMessage } from "../api/properties.api";
-import { useAssignPropertyManager } from "../hooks/useProperties";
+import {
+  useAssignPropertyManager,
+  usePropertyManagerOptions,
+} from "../hooks/useProperties";
 import type { Property } from "../types/property";
 
 const assignmentSchema = z.object({
@@ -29,6 +35,7 @@ export function PropertyAssignmentModal({
   property,
 }: PropertyAssignmentModalProps) {
   const assignMutation = useAssignPropertyManager();
+  const managersQuery = usePropertyManagerOptions(property !== null);
   const {
     formState: { errors, isSubmitting },
     handleSubmit,
@@ -81,16 +88,41 @@ export function PropertyAssignmentModal({
       {property && (
         <div className="space-y-4">
           <Alert variant="info">
-            The manager must have an active Property Manager account.
+            Choose an active Property Manager. Managers who are not yet on your
+            team can also be added by assigning them here.
           </Alert>
-          <Input
-            type="email"
-            label="Property manager email"
-            autoComplete="email"
-            required
-            error={errors.manager_email?.message}
-            {...register("manager_email")}
-          />
+          {managersQuery.isLoading ? (
+            <LoadingState
+              label="Loading Property Managers"
+              message="Finding active Property Manager accounts…"
+            />
+          ) : managersQuery.isError ? (
+            <ErrorState
+              title="Unable to load Property Managers"
+              description={getPropertyErrorMessage(managersQuery.error)}
+              onRetry={() => void managersQuery.refetch()}
+            />
+          ) : managersQuery.data?.length ? (
+            <EntitySelector
+              label="Property manager"
+              placeholder="Select a manager"
+              required
+              options={managersQuery.data.map((manager) => ({
+                value: manager.email,
+                label:
+                  manager.full_name === manager.email
+                    ? manager.email
+                    : `${manager.full_name} · ${manager.email}`,
+              }))}
+              error={errors.manager_email?.message}
+              {...register("manager_email")}
+            />
+          ) : (
+            <EmptyState
+              title="No active Property Managers"
+              description="Invite a Property Manager and activate their account before assigning them to this property."
+            />
+          )}
         </div>
       )}
     </FormModal>

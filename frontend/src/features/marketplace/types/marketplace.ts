@@ -99,6 +99,7 @@ export type PublicApplicationFormValues = z.infer<
 >;
 export type PublicApplicationInput = {
   listing: string;
+  email_verification_token: string;
   move_in_date: string;
   notes: string;
   applicant: {

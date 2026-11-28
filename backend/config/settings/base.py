@@ -179,6 +179,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "applicant_email_verification_send": "5/hour",
+        "applicant_email_verification_verify": "10/hour",
+    },
 }
 
 AUTH_USER_MODEL = "accounts.User"

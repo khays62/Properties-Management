@@ -72,4 +72,24 @@ export async function submitPublicApplication(
   return applicationSchema.parse(response.data);
 }
 
+export async function sendPublicApplicationEmailCode(
+  email: string,
+): Promise<void> {
+  await api.post("applications/email-verification/send/", { email });
+}
+
+export async function verifyPublicApplicationEmailCode(
+  email: string,
+  code: string,
+): Promise<string> {
+  const response = await api.post<unknown>(
+    "applications/email-verification/verify/",
+    { email, code },
+  );
+  const result = z.object({ verification_token: z.string().min(1) }).parse(
+    response.data,
+  );
+  return result.verification_token;
+}
+
 export { getApiErrorMessage as getMarketplaceErrorMessage };

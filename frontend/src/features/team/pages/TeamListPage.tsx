@@ -330,6 +330,11 @@ export function TeamListPage() {
           Invitations
         </Button>
       </div>
+      <p className="text-sm text-text-secondary">
+        {view === "invitations"
+          ? "Invitations shows the invitation status for staff invited to your team, including pending and expired invitations."
+          : "Team members shows the Property Managers and Accountants connected to your team and their current access."}
+      </p>
       <TeamSearchFilterControls
         key={search}
         search={search}

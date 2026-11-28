@@ -6,6 +6,14 @@ import type { Property } from "../../properties/types/property";
 import { UnitFormModal } from "./UnitFormModal";
 import type { UnitInput } from "../types/unit";
 
+vi.mock("../hooks/useUnits", () => ({
+  useNextUnitNumber: (propertyId: string) => ({
+    data: propertyId ? "01" : undefined,
+    isError: false,
+    isLoading: false,
+  }),
+}));
+
 afterEach(cleanup);
 
 const property: Property = {
@@ -61,7 +69,8 @@ describe("UnitFormModal", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("Unit number"), " 3B ");
+    expect(screen.getByLabelText("Unit number")).toHaveValue("01");
+    expect(screen.getByLabelText("Unit number")).toBeDisabled();
     await user.type(screen.getByLabelText("Area (m²)"), "82.5");
     await user.type(screen.getByLabelText("Monthly rent"), "1250.00");
     await user.click(screen.getByRole("button", { name: "Create unit" }));
@@ -69,7 +78,6 @@ describe("UnitFormModal", () => {
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith({
         property: property.id,
-        unit_number: "3B",
         floor: 0,
         bedrooms: 0,
         bathrooms: 0,

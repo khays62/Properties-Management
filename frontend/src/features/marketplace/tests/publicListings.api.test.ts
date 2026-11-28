@@ -12,7 +12,9 @@ vi.mock("../../../services/api", () => ({
 import {
   fetchPublicListing,
   fetchPublicListings,
+  sendPublicApplicationEmailCode,
   submitPublicApplication,
+  verifyPublicApplicationEmailCode,
 } from "../api/publicListings.api";
 import {
   publicApplicationSchema,
@@ -69,6 +71,7 @@ const applicationResponse = {
 
 const applicationInput: PublicApplicationInput = {
   listing: listing.id,
+  email_verification_token: "verified-token",
   move_in_date: "2099-12-01",
   notes: "Please contact me by email.",
   applicant: {
@@ -137,6 +140,31 @@ describe("public listings API", () => {
       submitPublicApplication(applicationInput),
     ).resolves.toMatchObject({ status: "SUBMITTED" });
     expect(post).toHaveBeenCalledWith("applications/", applicationInput);
+  });
+
+  it("requests and verifies an applicant email code", async () => {
+    post
+      .mockResolvedValueOnce({ data: { detail: "Code sent." } })
+      .mockResolvedValueOnce({
+        data: { verification_token: "verified-token" },
+      });
+
+    await expect(
+      sendPublicApplicationEmailCode("amina@example.com"),
+    ).resolves.toBeUndefined();
+    await expect(
+      verifyPublicApplicationEmailCode("amina@example.com", "123456"),
+    ).resolves.toBe("verified-token");
+    expect(post).toHaveBeenNthCalledWith(
+      1,
+      "applications/email-verification/send/",
+      { email: "amina@example.com" },
+    );
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      "applications/email-verification/verify/",
+      { email: "amina@example.com", code: "123456" },
+    );
   });
 
   it("validates applicant fields and a non-past move-in date", () => {

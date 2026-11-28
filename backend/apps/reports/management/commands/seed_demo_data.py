@@ -14,6 +14,9 @@ from apps.accounts.services.property_assignment_service import (
 )
 from apps.applications.models import Applicant, RentalApplication
 from apps.applications.services.application_service import ApplicationService
+from apps.applications.services.email_verification_service import (
+    ApplicantEmailVerificationService,
+)
 from apps.applications.services.screening_service import ScreeningService
 from apps.finance.models import (
     Deposit,
@@ -498,6 +501,11 @@ class Command(BaseCommand):
             application = ApplicationService.create_application(
                 listing=listing,
                 applicant_data=applicant_data,
+                email_verification_token=(
+                    ApplicantEmailVerificationService.issue_system_verified_token(
+                        email=applicant_data["email"],
+                    )
+                ),
                 move_in_date=today,
                 notes="Created by the development demo data command.",
             )

@@ -14,7 +14,7 @@ vi.mock("../hooks/useListings", () => ({
     refetch: vi.fn(),
   }),
   useAvailableListingUnits: () => ({
-    data: [unit],
+    data: [unit, secondUnit],
     isError: false,
     isLoading: false,
     refetch: vi.fn(),
@@ -53,6 +53,14 @@ const unit = {
   is_active: true,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
+};
+
+const secondUnit = {
+  ...unit,
+  id: "2293a03e-9dc1-4c72-872e-aebf60a0f402",
+  unit_number: "A-102",
+  rent_amount: "900.00",
+  deposit_amount: "0.00",
 };
 
 describe("ListingFormModal", () => {
@@ -95,19 +103,27 @@ describe("ListingFormModal", () => {
       await screen.findByLabelText("Available unit"),
       unit.id,
     );
+    expect(screen.getByLabelText("Monthly rent")).toHaveValue(700);
+    expect(screen.getByLabelText("Deposit amount")).toHaveValue(700);
+    expect(screen.getByLabelText("Monthly rent")).toBeDisabled();
+    expect(screen.getByLabelText("Deposit amount")).toBeDisabled();
+    await user.selectOptions(
+      screen.getByLabelText("Available unit"),
+      secondUnit.id,
+    );
+    expect(screen.getByLabelText("Monthly rent")).toHaveValue(900);
+    expect(screen.getByLabelText("Deposit amount")).toHaveValue(0);
     await user.type(screen.getByLabelText("Listing title"), "  Harbor flat  ");
-    await user.type(screen.getByLabelText("Monthly rent"), "725.00");
-    await user.type(screen.getByLabelText("Deposit amount"), "500.00");
     await user.type(screen.getByLabelText("Available from"), "2026-12-01");
     await user.click(screen.getByRole("button", { name: "Create listing" }));
 
     await waitFor(() => {
       expect(onCreate).toHaveBeenCalledWith({
-        unit: unit.id,
+        unit: secondUnit.id,
         title: "Harbor flat",
         description: "",
-        rent_amount: "725.00",
-        deposit_amount: "500.00",
+        rent_amount: "900.00",
+        deposit_amount: "0.00",
         available_date: "2026-12-01",
         expires_at: null,
       });

@@ -8,6 +8,7 @@ import { propertyQueryKeys } from "../../properties/hooks/useProperties";
 import {
   archiveUnit,
   createUnit,
+  fetchNextUnitNumber,
   fetchUnit,
   fetchUnits,
   updateUnit,
@@ -21,12 +22,16 @@ export const unitQueryKeys = {
     [...unitQueryKeys.lists(), params] as const,
   details: () => [...unitQueryKeys.all, "detail"] as const,
   detail: (id: string) => [...unitQueryKeys.details(), id] as const,
+  nextNumbers: () => [...unitQueryKeys.all, "next-number"] as const,
+  nextNumber: (propertyId: string) =>
+    [...unitQueryKeys.nextNumbers(), propertyId] as const,
 };
 
 function invalidateUnitData(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: unitQueryKeys.lists() }),
     queryClient.invalidateQueries({ queryKey: unitQueryKeys.details() }),
+    queryClient.invalidateQueries({ queryKey: unitQueryKeys.nextNumbers() }),
     queryClient.invalidateQueries({ queryKey: propertyQueryKeys.all }),
   ]);
 }
@@ -43,6 +48,14 @@ export function useUnit(id: string) {
     queryKey: unitQueryKeys.detail(id),
     queryFn: () => fetchUnit(id),
     enabled: id.length > 0,
+  });
+}
+
+export function useNextUnitNumber(propertyId: string, enabled = true) {
+  return useQuery({
+    queryKey: unitQueryKeys.nextNumber(propertyId),
+    queryFn: () => fetchNextUnitNumber(propertyId),
+    enabled: enabled && propertyId.length > 0,
   });
 }
 

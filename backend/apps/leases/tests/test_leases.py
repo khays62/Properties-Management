@@ -1,7 +1,5 @@
 from datetime import timedelta
 from decimal import Decimal
-from urllib.parse import parse_qs, urlsplit
-
 from django.core import mail
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import override_settings
@@ -133,7 +131,7 @@ class LeaseWorkflowTests(APITestCase):
 
         self.assertEqual(str(lease.tenant), "Amina Tenant")
 
-    def test_creation_provisions_tenant_and_password_setup_link(self):
+    def test_creation_provisions_tenant_without_resending_setup_email(self):
         application = self.create_application()
         start_date = timezone.localdate()
         end_date = start_date + timedelta(days=365)
@@ -155,34 +153,10 @@ class LeaseWorkflowTests(APITestCase):
         self.assertEqual(lease.status, LeaseStatus.DRAFT)
         self.assertEqual(lease.tenant.user.role, UserRole.TENANT)
         self.assertFalse(lease.tenant.user.has_usable_password())
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["tenant@example.com"])
-        self.assertNotIn("Distinct-Tenant-Password-9031", mail.outbox[0].body)
+        self.assertEqual(mail.outbox, [])
         self.assertEqual(
             list(lease.status_history.values_list("new_status", flat=True)),
             [LeaseStatus.DRAFT],
-        )
-
-        setup_url = next(
-            line
-            for line in mail.outbox[0].body.splitlines()
-            if "/set-password/?" in line
-        )
-        query = parse_qs(urlsplit(setup_url).query)
-        response = self.client.post(
-            reverse("accounts:tenant-password-setup"),
-            {
-                "uid": query["uid"][0],
-                "token": query["token"][0],
-                "new_password": "Distinct-Tenant-Password-9031",
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        lease.tenant.user.refresh_from_db()
-        self.assertTrue(
-            lease.tenant.user.check_password("Distinct-Tenant-Password-9031")
         )
 
     def test_model_serializer_and_service_reject_overlapping_leases(self):

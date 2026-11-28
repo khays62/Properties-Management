@@ -6,7 +6,6 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
-from apps.accounts.services.tenant_invitation_service import TenantInvitationService
 from apps.applications.models import RentalApplication, Screening
 from apps.audit.services.audit_log_service import AuditContext, AuditLogService
 from apps.listings.models import Listing
@@ -119,7 +118,6 @@ class LeaseService:
                 changed_by=created_by,
                 change_reason="Lease created from an approved application.",
             )
-            TenantInvitationService.send_password_setup_email(tenant.user)
         return lease
 
     @staticmethod

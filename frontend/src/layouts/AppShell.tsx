@@ -79,6 +79,7 @@ export function AppShell({
   const navigation = DEFAULT_SIDEBAR_ITEMS.filter(
     (item) =>
       item.id === "dashboard" ||
+      item.id === "profile" ||
       (item.id === "leases" && canViewLeases) ||
       (item.id === "renewals" && canViewLeases) ||
       (item.id === "maintenance" && canViewMaintenance) ||

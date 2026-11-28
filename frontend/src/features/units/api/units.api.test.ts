@@ -10,7 +10,12 @@ vi.mock("../../../services/api", () => ({
   api: { get, patch, post },
 }));
 
-import { archiveUnit, createUnit, fetchUnits } from "./units.api";
+import {
+  archiveUnit,
+  createUnit,
+  fetchNextUnitNumber,
+  fetchUnits,
+} from "./units.api";
 import type { UnitInput } from "../types/unit";
 
 const unit = {
@@ -32,7 +37,6 @@ const unit = {
 
 const values: UnitInput = {
   property: unit.property,
-  unit_number: "3B",
   floor: 3,
   bedrooms: 2,
   bathrooms: 1.5,
@@ -76,6 +80,15 @@ describe("units API", () => {
 
     await expect(createUnit(values)).resolves.toEqual(unit);
     expect(post).toHaveBeenCalledWith("units/", values);
+  });
+
+  it("fetches the next unit number for the selected property", async () => {
+    get.mockResolvedValue({ data: { unit_number: "02" } });
+
+    await expect(fetchNextUnitNumber(unit.property)).resolves.toBe("02");
+    expect(get).toHaveBeenCalledWith("units/next-number/", {
+      params: { property: unit.property },
+    });
   });
 
   it("archives by deactivating the unit through its existing update endpoint", async () => {

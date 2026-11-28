@@ -193,6 +193,7 @@
   display: grid;
   gap: var(--spacing-2);
   width: 100%;
+  align-content: start;
 }
 
 .op-field__label {
@@ -573,6 +574,21 @@
 
 .op-navbar-brand {
   width: clamp(7rem, 32vw, 9rem);
+}
+
+@media (max-width: 360px) {
+  .op-navbar {
+    padding-right: var(--spacing-2);
+    padding-left: var(--spacing-2);
+  }
+
+  .op-navbar-brand {
+    width: 5rem;
+  }
+
+  .op-navbar-user-name {
+    max-width: 3rem;
+  }
 }
 
 .op-notification-dropdown {

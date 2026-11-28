@@ -5,8 +5,9 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.accounts.models import User
+from apps.accounts.models import PropertyAssignment, User
 from apps.audit.services.audit_log_service import AuditContext, AuditLogService
+from apps.leases.services.tenant_service import TenantService
 from apps.listings.models import Listing
 from apps.notifications.services.notification_service import NotificationService
 from apps.properties.services.validation import validate_model
@@ -26,6 +27,7 @@ from ..models import (
     RentalApplication,
     Screening,
 )
+from .email_verification_service import ApplicantEmailVerificationService
 from .screening_service import ScreeningService
 
 
@@ -35,6 +37,7 @@ class ApplicationService:
         *,
         listing: Listing,
         applicant_data: dict[str, Any],
+        email_verification_token: str,
         move_in_date: date,
         notes: str = "",
     ) -> RentalApplication:
@@ -71,6 +74,10 @@ class ApplicationService:
                         "An active application already exists for this listing and applicant."
                     )
 
+                ApplicantEmailVerificationService.consume_verification(
+                    email=email,
+                    token=email_verification_token,
+                )
                 applicant = Applicant(
                     email=email,
                     **{
@@ -91,11 +98,43 @@ class ApplicationService:
                 )
                 validate_model(application)
                 application.save()
+                ApplicationService._notify_property_team(application)
         except IntegrityError as exc:
             raise ConflictErrorResponse(
                 "An active application already exists for this listing and applicant."
             ) from exc
         return application
+
+    @staticmethod
+    def _notify_property_team(application: RentalApplication) -> None:
+        property_obj = application.listing.unit.property
+        assigned_manager_ids = PropertyAssignment.objects.filter(
+            property_id=property_obj.pk,
+            is_active=True,
+            suspended_by_membership=False,
+            manager__is_active=True,
+            manager__role=UserRole.PROPERTY_MANAGER,
+            manager__team_memberships__owner_id=property_obj.owner_id,
+            manager__team_memberships__is_active=True,
+        ).values_list("manager_id", flat=True)
+        recipient_ids = {property_obj.owner_id, *assigned_manager_ids}
+        applicant_name = (
+            f"{application.applicant.first_name} "
+            f"{application.applicant.last_name}"
+        ).strip() or application.applicant.email
+        for recipient in User.objects.filter(
+            pk__in=recipient_ids,
+            is_active=True,
+        ):
+            NotificationService.create_notification(
+                user=recipient,
+                title="New rental application",
+                message=(
+                    f"{applicant_name} submitted an application for "
+                    f"{application.listing.title}."
+                ),
+                type=NotificationType.SYSTEM,
+            )
 
     @staticmethod
     def submit_for_review(application: RentalApplication) -> RentalApplication:
@@ -148,6 +187,10 @@ class ApplicationService:
             old_status = locked_application.status
             locked_application.status = ApplicationStatus.APPROVED
             locked_application.save(update_fields=["status", "updated_at"])
+            TenantService.create_tenant(
+                applicant=locked_application.applicant,
+                allow_existing=True,
+            )
             AuditLogService.log_action(
                 user=approved_by,
                 action=AuditAction.APPLICATION_APPROVED,

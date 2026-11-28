@@ -5,7 +5,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.audit.models import AuditLog
-from apps.accounts.models import PropertyAssignment, User
+from apps.accounts.models import PropertyAssignment, TeamMembership, User
 from common.constants import AuditAction, PropertyStatus, UnitStatus, UserRole
 
 from ..models import Property, Unit
@@ -129,6 +129,70 @@ class PropertyApiTests(APITestCase):
             1,
         )
 
+    def test_owner_can_list_active_manager_options_outside_their_team(self):
+        manager = User.objects.create_user(
+            email="available-manager@example.com",
+            password="test-password",
+            first_name="Hodan",
+            last_name="Manager",
+            role=UserRole.PROPERTY_MANAGER,
+        )
+        User.objects.create_user(
+            email="inactive-manager@example.com",
+            password="test-password",
+            role=UserRole.PROPERTY_MANAGER,
+            is_active=False,
+        )
+        suspended_manager = User.objects.create_user(
+            email="suspended-manager@example.com",
+            password="test-password",
+            role=UserRole.PROPERTY_MANAGER,
+        )
+        TeamMembership.objects.create(
+            owner=self.owner,
+            user=suspended_manager,
+            is_active=False,
+        )
+        User.objects.create_user(
+            email="accountant@example.com",
+            password="test-password",
+            role=UserRole.ACCOUNTANT,
+        )
+
+        response = self.client.get(
+            reverse("properties:property-manager-options"),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(
+            response.data,
+            [
+                {
+                    "email": manager.email,
+                    "first_name": "Hodan",
+                    "last_name": "Manager",
+                    "full_name": "Hodan Manager",
+                }
+            ],
+        )
+        self.assertFalse(
+            TeamMembership.objects.filter(owner=self.owner, user=manager).exists()
+        )
+
+    def test_only_owners_can_list_manager_options(self):
+        manager = User.objects.create_user(
+            email="manager@example.com",
+            password="test-password",
+            role=UserRole.PROPERTY_MANAGER,
+        )
+        self.client.force_authenticate(manager)
+
+        response = self.client.get(
+            reverse("properties:property-manager-options"),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_only_property_owner_can_assign_manager(self):
         manager = User.objects.create_user(
             email="manager@example.com",
@@ -175,29 +239,62 @@ class PropertyApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        unit = Unit.objects.get(property=self.property, unit_number="A-101")
+        unit = Unit.objects.get(property=self.property, unit_number="01")
         self.assertEqual(unit.rent_amount, Decimal("650.00"))
 
-    def test_unit_number_must_be_unique_within_property(self):
-        UnitService.create_unit(
-            created_by=self.owner,
-            property=self.property,
-            unit_number="A-101",
-            floor=1,
-            bedrooms=2,
-            bathrooms=Decimal("1.50"),
-            square_meters=Decimal("72.50"),
-            rent_amount=Decimal("650.00"),
-            deposit_amount=Decimal("650.00"),
+    def test_unit_numbers_increment_per_property_and_ignore_client_input(self):
+        preview_response = self.client.get(
+            reverse("properties:unit-next-number"),
+            {"property": str(self.property.pk)},
         )
-
-        response = self.client.post(
+        first_response = self.client.post(
+            reverse("properties:unit-list"),
+            self.unit_payload(),
+            format="json",
+        )
+        second_response = self.client.post(
             reverse("properties:unit-list"),
             self.unit_payload(),
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(preview_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(preview_response.data, {"unit_number": "01"})
+        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(first_response.data["unit_number"], "01")
+        self.assertEqual(second_response.data["unit_number"], "02")
+
+        next_preview_response = self.client.get(
+            reverse("properties:unit-next-number"),
+            {"property": str(self.property.pk)},
+        )
+        self.assertEqual(next_preview_response.data, {"unit_number": "03"})
+
+        other_property = PropertyService.create_property(
+            owner=self.owner,
+            name="Other Property",
+            code="OTHER-01",
+            address="3 Other Road",
+            city="Mogadishu",
+            country="Somalia",
+        )
+        other_response = self.client.post(
+            reverse("properties:unit-list"),
+            self.unit_payload(property=str(other_property.pk)),
+            format="json",
+        )
+
+        self.assertEqual(other_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(other_response.data["unit_number"], "01")
+
+    def test_unit_number_preview_requires_a_manageable_property(self):
+        response = self.client.get(
+            reverse("properties:unit-next-number"),
+            {"property": "00000000-0000-0000-0000-000000000000"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_unit_cannot_be_reassigned_to_unmanaged_property(self):
         other_owner = User.objects.create_user(

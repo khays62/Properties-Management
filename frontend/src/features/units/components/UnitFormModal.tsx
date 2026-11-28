@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import {
@@ -12,6 +12,7 @@ import { CreateEditModal } from "../../../components/overlays";
 import { Select } from "../../../components/ui/Select";
 import { Input } from "../../../components/ui/Input";
 import { toastService } from "../../../services/toastService";
+import { useNextUnitNumber } from "../hooks/useUnits";
 import { getUnitErrorMessage } from "../api/units.api";
 import {
   UNIT_STATUSES,
@@ -51,7 +52,6 @@ const positiveDecimalSchema = decimalSchema.refine(
 
 const unitFormSchema = z.object({
   property: z.string().uuid("Select a property."),
-  unit_number: z.string().trim().min(1, "Enter a unit number.").max(50),
   floor: integerSchema,
   bedrooms: nonNegativeIntegerSchema,
   bathrooms: nonNegativeDecimalSchema,
@@ -67,7 +67,6 @@ type ParsedUnitFormValues = z.output<typeof unitFormSchema>;
 
 const EMPTY_UNIT: UnitFormValues = {
   property: "",
-  unit_number: "",
   floor: "0",
   bedrooms: "0",
   bathrooms: "0",
@@ -87,7 +86,6 @@ function toFormValues(
   }
   return {
     property: unit.property,
-    unit_number: unit.unit_number,
     floor: String(unit.floor),
     bedrooms: String(unit.bedrooms),
     bathrooms: String(unit.bathrooms),
@@ -132,6 +130,11 @@ export function UnitFormModal({
     resolver: zodResolver(unitFormSchema),
     defaultValues: toFormValues(unit, initialPropertyId),
   });
+  const selectedProperty = useWatch({ control, name: "property" });
+  const nextUnitNumberQuery = useNextUnitNumber(
+    selectedProperty,
+    open && mode === "create",
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -186,9 +189,23 @@ export function UnitFormModal({
         />
         <Input
           label="Unit number"
-          required
-          error={errors.unit_number?.message}
-          {...register("unit_number")}
+          value={
+            mode === "create"
+              ? nextUnitNumberQuery.isLoading
+                ? "Loading..."
+                : nextUnitNumberQuery.data ?? ""
+              : unit?.unit_number ?? ""
+          }
+          disabled
+          helperText={
+            mode === "create"
+              ? !selectedProperty
+                ? "Select a property to preview its next unit number."
+                : nextUnitNumberQuery.isError
+                  ? "Could not load the preview. The number will be assigned when saved."
+                  : "This number is assigned automatically when the unit is saved."
+              : "Unit numbers are assigned automatically and cannot be changed."
+          }
         />
         <Input
           label="Floor"

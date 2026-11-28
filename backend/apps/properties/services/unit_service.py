@@ -12,6 +12,21 @@ from .validation import validate_model
 
 class UnitService:
     @staticmethod
+    def get_next_unit_number(property: Property) -> str:
+        existing_numbers = Unit.objects.filter(
+            property=property
+        ).values_list("unit_number", flat=True)
+        next_number = max(
+            (
+                int(number)
+                for number in existing_numbers
+                if number.isdecimal()
+            ),
+            default=0,
+        ) + 1
+        return f"{next_number:02d}"
+
+    @staticmethod
     def create_unit(
         *,
         created_by: User,
@@ -23,10 +38,21 @@ class UnitService:
                 "You do not have permission to add units to this property."
             )
 
-        unit = Unit(property=property, **unit_data)
-        validate_model(unit)
+        unit_number = unit_data.pop("unit_number", None)
         try:
             with transaction.atomic():
+                locked_property = Property.objects.select_for_update().get(
+                    pk=property.pk
+                )
+                if unit_number is None:
+                    unit_number = UnitService.get_next_unit_number(locked_property)
+
+                unit = Unit(
+                    property=locked_property,
+                    unit_number=unit_number,
+                    **unit_data,
+                )
+                validate_model(unit)
                 unit.save()
         except IntegrityError as exc:
             raise ConflictErrorResponse(

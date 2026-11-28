@@ -32,6 +32,11 @@ class RentalApplicationSerializer(serializers.ModelSerializer):
     applicant = ApplicantSerializer()
     applicant_name = serializers.SerializerMethodField()
     listing_title = serializers.CharField(source="listing.title", read_only=True)
+    email_verification_token = serializers.CharField(
+        write_only=True,
+        max_length=128,
+        required=True,
+    )
 
     @staticmethod
     def get_applicant_name(application: RentalApplication) -> str:
@@ -50,6 +55,7 @@ class RentalApplicationSerializer(serializers.ModelSerializer):
             "listing_title",
             "applicant",
             "applicant_name",
+            "email_verification_token",
             "move_in_date",
             "notes",
             "rejection_reason",
@@ -138,3 +144,12 @@ class ScreeningResultSerializer(serializers.Serializer):
                 {"score": "Score must be between 0 and 100."}
             )
         return attrs
+
+
+class ApplicantEmailVerificationRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class ApplicantEmailVerificationConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(r"^\d{6}$")

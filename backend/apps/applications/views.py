@@ -3,6 +3,9 @@ from typing import Any
 from django.db.models import QuerySet
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -15,6 +18,8 @@ from .selectors.application_selector import ApplicationSelector
 from .selectors.screening_selector import ScreeningSelector
 from .serializers import (
     ApplicantSerializer,
+    ApplicantEmailVerificationConfirmSerializer,
+    ApplicantEmailVerificationRequestSerializer,
     ApplicationRejectionSerializer,
     RentalApplicationDetailSerializer,
     RentalApplicationSerializer,
@@ -22,7 +27,41 @@ from .serializers import (
     ScreeningSerializer,
 )
 from .services.application_service import ApplicationService
+from .services.email_verification_service import ApplicantEmailVerificationService
 from .services.screening_service import ScreeningService
+
+
+class ApplicantEmailVerificationSendView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "applicant_email_verification_send"
+
+    def post(self, request: Request) -> Response:
+        serializer = ApplicantEmailVerificationRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ApplicantEmailVerificationService.send_code(
+            email=serializer.validated_data["email"],
+        )
+        return Response(
+            {"detail": "A verification code has been sent to this email address."}
+        )
+
+
+class ApplicantEmailVerificationConfirmView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "applicant_email_verification_verify"
+
+    def post(self, request: Request) -> Response:
+        serializer = ApplicantEmailVerificationConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token = ApplicantEmailVerificationService.verify_code(
+            email=serializer.validated_data["email"],
+            code=serializer.validated_data["code"],
+        )
+        return Response({"verification_token": token})
 
 
 class ApplicantViewSet(
@@ -68,8 +107,10 @@ class RentalApplicationViewSet(
     def perform_create(self, serializer: serializers.BaseSerializer) -> None:
         validated_data = dict(serializer.validated_data)
         applicant_data = validated_data.pop("applicant")
+        email_verification_token = validated_data.pop("email_verification_token")
         serializer.instance = ApplicationService.create_application(
             applicant_data=applicant_data,
+            email_verification_token=email_verification_token,
             **validated_data,
         )
 

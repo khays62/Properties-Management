@@ -43,7 +43,6 @@ export const unitDetailsSchema = unitSchema.extend({
 
 export interface UnitInput {
   property: string;
-  unit_number: string;
   floor: number;
   bedrooms: number;
   bathrooms: number;

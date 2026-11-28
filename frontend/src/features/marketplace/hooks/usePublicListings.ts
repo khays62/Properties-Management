@@ -6,7 +6,9 @@ import {
 import {
   fetchPublicListing,
   fetchPublicListings,
+  sendPublicApplicationEmailCode,
   submitPublicApplication,
+  verifyPublicApplicationEmailCode,
   type PublicListingQueryParams,
 } from "../api/publicListings.api";
 import type { PublicApplicationInput } from "../types/marketplace";
@@ -40,5 +42,18 @@ export function useSubmitPublicApplication() {
   return useMutation({
     mutationFn: (values: PublicApplicationInput) =>
       submitPublicApplication(values),
+  });
+}
+
+export function useSendPublicApplicationEmailCode() {
+  return useMutation({
+    mutationFn: (email: string) => sendPublicApplicationEmailCode(email),
+  });
+}
+
+export function useVerifyPublicApplicationEmailCode() {
+  return useMutation({
+    mutationFn: ({ email, code }: { email: string; code: string }) =>
+      verifyPublicApplicationEmailCode(email, code),
   });
 }

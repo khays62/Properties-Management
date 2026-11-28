@@ -1,12 +1,16 @@
+from uuid import UUID
+
 from django.db.models import Count, QuerySet
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.accounts.services.property_assignment_service import (
     PropertyAssignmentService,
 )
+from apps.accounts.selectors.user_selector import UserSelector
 from apps.audit.services.audit_log_service import AuditContext
 
 from .models import Property, Unit, UnitImage
@@ -21,6 +25,7 @@ from .serializers import (
     PropertyDetailSerializer,
     AssignPropertyManagerSerializer,
     PropertyAssignmentSerializer,
+    PropertyManagerOptionSerializer,
     PropertySerializer,
     UnitDetailSerializer,
     UnitImageSerializer,
@@ -64,6 +69,16 @@ class PropertyViewSet(
             owner=self.request.user,
             **serializer.validated_data,
         )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="manager-options",
+        permission_classes=(CanAssignPropertyManager,),
+    )
+    def manager_options(self, request: Request) -> Response:
+        managers = UserSelector.get_active_property_managers(owner=request.user)
+        return Response(PropertyManagerOptionSerializer(managers, many=True).data)
 
     @action(detail=True, methods=["post"], url_path="archive")
     def archive(self, request: Request, pk: str | None = None) -> Response:
@@ -131,6 +146,26 @@ class UnitViewSet(
         )
         self.check_object_permissions(self.request, property_obj)
         serializer.save()
+
+    @action(detail=False, methods=["get"], url_path="next-number")
+    def next_number(self, request: Request) -> Response:
+        property_id = request.query_params.get("property")
+        if not property_id:
+            raise ValidationError({"property": "Select a property."})
+        try:
+            property_uuid = UUID(property_id)
+        except ValueError as exc:
+            raise NotFound("Property not found.") from exc
+
+        property_obj = PropertySelector.get_queryset(request.user).filter(
+            pk=property_uuid
+        ).first()
+        if property_obj is None:
+            raise NotFound("Property not found.")
+
+        return Response(
+            {"unit_number": UnitService.get_next_unit_number(property_obj)}
+        )
 
     @action(detail=False, methods=["get"], url_path="availability")
     def availability(self, request: Request) -> Response:

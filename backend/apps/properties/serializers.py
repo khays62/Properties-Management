@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.accounts.models import PropertyAssignment
+from apps.accounts.models import PropertyAssignment, User
 
 from .models import (
     MAX_UNIT_IMAGE_SIZE_BYTES,
@@ -19,6 +19,18 @@ class PropertyAssignmentSerializer(serializers.ModelSerializer):
         model = PropertyAssignment
         fields = ("id", "property_id", "manager", "assigned_date", "is_active")
         read_only_fields = fields
+
+
+class PropertyManagerOptionSerializer(serializers.ModelSerializer):
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ("email", "first_name", "last_name", "full_name")
+        read_only_fields = fields
+
+    def get_full_name(self, obj: User) -> str:
+        return f"{obj.first_name} {obj.last_name}".strip() or obj.email
 
 
 class PropertySerializer(serializers.ModelSerializer):
@@ -67,7 +79,7 @@ class UnitSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "created_at", "updated_at")
+        read_only_fields = ("id", "unit_number", "created_at", "updated_at")
 
     def validate(self, attrs):
         instance = self.instance

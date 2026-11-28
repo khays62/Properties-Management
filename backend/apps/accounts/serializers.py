@@ -60,6 +60,38 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ("user", "created_at", "updated_at")
 
 
+class CurrentUserProfileSerializer(serializers.Serializer):
+    email = serializers.EmailField(source="user.email", read_only=True)
+    role = serializers.CharField(source="user.role", read_only=True, allow_null=True)
+    first_name = serializers.CharField(
+        source="user.first_name",
+        max_length=150,
+        required=False,
+        allow_blank=True,
+    )
+    last_name = serializers.CharField(
+        source="user.last_name",
+        max_length=150,
+        required=False,
+        allow_blank=True,
+    )
+    phone_number = serializers.CharField(
+        source="user.phone_number",
+        max_length=32,
+        required=False,
+        allow_blank=True,
+    )
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    city = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    country = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    date_of_birth = serializers.DateField(required=False, allow_null=True)
+    emergency_contact = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+    )
+
+
 class TenantPasswordSetupSerializer(serializers.Serializer):
     uid = serializers.CharField()
     token = serializers.CharField()

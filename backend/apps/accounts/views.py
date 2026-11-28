@@ -12,6 +12,7 @@ from .models import TeamInvitation
 from .permissions.team_permissions import CanManageTeam
 from .serializers import (
     CurrentUserSerializer,
+    CurrentUserProfileSerializer,
     InvitationSerializer,
     LoginTokenSerializer,
     TeamInvitationAcceptSerializer,
@@ -23,6 +24,7 @@ from .serializers import (
 from .services.invitation_service import InvitationService
 from .services.team_management_service import TeamManagementService
 from .services.tenant_invitation_service import TenantInvitationService
+from .services.user_profile_service import UserProfileService
 
 
 class LoginView(TokenObtainPairView):
@@ -35,6 +37,28 @@ class CurrentUserView(APIView):
     def get(self, request: Request) -> Response:
         serializer = CurrentUserSerializer(request.user)
         return Response(serializer.data)
+
+
+class CurrentUserProfileView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request: Request) -> Response:
+        profile = UserProfileService.get_profile(user=request.user)
+        return Response(CurrentUserProfileSerializer(profile).data)
+
+    def patch(self, request: Request) -> Response:
+        profile = UserProfileService.get_profile(user=request.user)
+        serializer = CurrentUserProfileSerializer(
+            profile,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        profile = UserProfileService.update_profile(
+            user=request.user,
+            values=serializer.validated_data,
+        )
+        return Response(CurrentUserProfileSerializer(profile).data)
 
 
 class TenantPasswordSetupView(APIView):

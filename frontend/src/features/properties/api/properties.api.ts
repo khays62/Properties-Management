@@ -4,6 +4,7 @@ import { api } from "../../../services/api";
 import { getApiErrorMessage } from "../../../services/apiError";
 import {
   propertyDetailsSchema,
+  propertyManagerOptionSchema,
   propertySchema,
   type Property,
   type PropertyAssignment,
@@ -11,6 +12,7 @@ import {
   type PropertyInput,
   type PropertyQueryParams,
   type PropertyDetails,
+  type PropertyManagerOption,
 } from "../types/property";
 
 const assignmentSchema: z.ZodType<PropertyAssignment> = z.object({
@@ -92,6 +94,13 @@ export async function assignPropertyManager(
     { manager_email: managerEmail },
   );
   return assignmentSchema.parse(response.data);
+}
+
+export async function fetchPropertyManagerOptions(): Promise<
+  PropertyManagerOption[]
+> {
+  const response = await api.get<unknown>("properties/manager-options/");
+  return z.array(propertyManagerOptionSchema).parse(response.data);
 }
 
 export function getPropertyErrorMessage(error: unknown): string {

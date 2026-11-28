@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { Breadcrumbs, PageHeader } from "../../../components/data";
@@ -20,7 +20,9 @@ import {
 import { formatAmount } from "../utils/format";
 import {
   usePublicListing,
+  useSendPublicApplicationEmailCode,
   useSubmitPublicApplication,
+  useVerifyPublicApplicationEmailCode,
 } from "../hooks/usePublicListings";
 import {
   getTodayInMogadishu,
@@ -45,7 +47,16 @@ export function PublicApplicationPage() {
   const navigate = useNavigate();
   const listingQuery = usePublicListing(listingId);
   const submitApplication = useSubmitPublicApplication();
+  const sendEmailCode = useSendPublicApplicationEmailCode();
+  const verifyEmailCode = useVerifyPublicApplicationEmailCode();
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [verificationToken, setVerificationToken] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationError, setVerificationError] = useState<string | null>(
+    null,
+  );
   const applicationReturnPath = getListReturnPath(
     location.state,
     `/listings/${listingId}`,
@@ -59,8 +70,11 @@ export function PublicApplicationPage() {
 
   const {
     formState: { errors, isSubmitting },
+    control,
+    getValues,
     handleSubmit,
     register,
+    trigger,
   } = useForm<PublicApplicationFormValues>({
     resolver: zodResolver(publicApplicationSchema),
     defaultValues: {
@@ -75,12 +89,56 @@ export function PublicApplicationPage() {
       notes: "",
     },
   });
+  const emailRegistration = register("email");
+  const emailValue = useWatch({ control, name: "email" }) ?? "";
+  const normalizedEmail = emailValue.trim().toLowerCase();
+  const emailIsVerified =
+    verificationToken !== null && verifiedEmail === normalizedEmail;
+
+  async function sendVerificationCode() {
+    const valid = await trigger("email");
+    if (!valid) return;
+
+    const email = getValues("email").trim().toLowerCase();
+    setVerificationError(null);
+    setVerificationCode("");
+    try {
+      await sendEmailCode.mutateAsync(email);
+      setVerificationToken(null);
+      setVerifiedEmail(null);
+      setVerificationEmail(email);
+    } catch (error) {
+      setVerificationError(getMarketplaceErrorMessage(error));
+    }
+  }
+
+  async function verifyEmail() {
+    if (!verificationEmail) return;
+
+    setVerificationError(null);
+    try {
+      const token = await verifyEmailCode.mutateAsync({
+        email: verificationEmail,
+        code: verificationCode,
+      });
+      setVerificationToken(token);
+      setVerifiedEmail(verificationEmail);
+      setVerificationCode("");
+    } catch (error) {
+      setVerificationError(getMarketplaceErrorMessage(error));
+    }
+  }
 
   async function submit(values: PublicApplicationFormValues) {
     setSubmissionError(null);
+    if (!emailIsVerified || !verificationToken) {
+      setSubmissionError("Verify your email address before submitting.");
+      return;
+    }
     try {
       await submitApplication.mutateAsync({
         listing: listingId,
+        email_verification_token: verificationToken,
         move_in_date: values.move_in_date,
         notes: values.notes,
         applicant: {
@@ -197,7 +255,7 @@ export function PublicApplicationPage() {
               autoComplete="email"
               maxLength={254}
               error={errors.email?.message}
-              {...register("email")}
+              {...emailRegistration}
             />
             <Input
               label="Phone"
@@ -226,6 +284,7 @@ export function PublicApplicationPage() {
             </Select>
             <Input
               label="Employer name"
+              helperText="Enter your workplace, business, or school/university if applicable. Optional."
               autoComplete="organization"
               maxLength={255}
               error={errors.employer_name?.message}
@@ -269,6 +328,67 @@ export function PublicApplicationPage() {
           </div>
         </Card>
 
+        <Card className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-text-primary">
+              Email verification
+            </h2>
+            <p className="text-sm text-text-secondary">
+              Verify the email address above before submitting your application.
+            </p>
+          </div>
+          {emailIsVerified ? (
+            <Alert variant="success" role="status">
+              Email verified. You can submit your application.
+            </Alert>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              isLoading={sendEmailCode.isPending}
+              onClick={() => void sendVerificationCode()}
+            >
+              {verificationEmail === normalizedEmail
+                ? "Resend verification code"
+                : "Send verification code"}
+            </Button>
+          )}
+          {verificationEmail === normalizedEmail && !emailIsVerified && (
+            <div className="space-y-3">
+              <p className="text-sm text-text-secondary">
+                Enter the six-digit code sent to your email.
+              </p>
+              <Input
+                label="Verification code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={verificationCode}
+                onChange={(event) =>
+                  setVerificationCode(
+                    event.target.value.replace(/\D/g, "").slice(0, 6),
+                  )
+                }
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                isLoading={verifyEmailCode.isPending}
+                disabled={verificationCode.length !== 6}
+                onClick={() => void verifyEmail()}
+              >
+                Verify email
+              </Button>
+            </div>
+          )}
+          {verificationError && (
+            <Alert variant="danger" role="alert">
+              {verificationError}
+            </Alert>
+          )}
+        </Card>
+
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Link
             to={applicationReturnPath}
@@ -278,6 +398,7 @@ export function PublicApplicationPage() {
           </Link>
           <Button
             type="submit"
+            disabled={!emailIsVerified}
             isLoading={isSubmitting || submitApplication.isPending}
           >
             Submit application

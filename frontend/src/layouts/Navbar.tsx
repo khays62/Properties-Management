@@ -26,9 +26,18 @@ export function Navbar({
   mobileToggleRef,
   onToggleMobileSidebar,
 }: NavbarProps) {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const fullName = `${user?.first_name ?? ""} ${user?.last_name ?? ""}`.trim();
+  const displayName = fullName || user?.email || "Account";
+  const initials = fullName
+    ? fullName
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? "")
+        .join("")
+    : user?.email?.[0]?.toUpperCase() ?? "A";
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileAreaRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -96,7 +105,7 @@ export function Navbar({
   return (
     <header
       className={[
-        "sticky top-0 z-[var(--z-index-sticky)] flex h-[var(--header-height)] items-center justify-between border-b border-[var(--color-border)] bg-card px-4 shadow-sm sm:px-6",
+        "op-navbar sticky top-0 z-[var(--z-index-sticky)] flex h-[var(--header-height)] items-center justify-between border-b border-[var(--color-border)] bg-card px-4 shadow-sm sm:px-6",
         className,
       ]
         .filter(Boolean)
@@ -140,7 +149,8 @@ export function Navbar({
           <button
             ref={profileButtonRef}
             type="button"
-            aria-label="Open profile menu"
+            aria-label={`Open profile menu for ${displayName}`}
+            title={displayName}
             aria-haspopup="menu"
             aria-expanded={profileMenuOpen}
             aria-controls="navbar-profile-menu"
@@ -151,10 +161,10 @@ export function Navbar({
               aria-hidden="true"
               className="grid h-9 w-9 place-items-center rounded-full bg-background text-xs font-semibold text-text-secondary"
             >
-              OP
+              {initials}
             </span>
-            <span className="hidden text-sm font-medium text-text-primary sm:block">
-              Profile
+            <span className="op-navbar-user-name block max-w-16 truncate text-xs font-medium text-text-primary md:max-w-36 md:text-sm">
+              {displayName}
             </span>
             <svg
               aria-hidden="true"
@@ -181,13 +191,26 @@ export function Navbar({
               className="absolute right-0 top-full z-[var(--z-index-dropdown)] mt-2 w-48 rounded-lg border border-[var(--color-border)] bg-card p-1.5 shadow-lg"
             >
               <div
+                className="border-b border-[var(--color-border)] px-3 py-2"
+              >
+                <p className="truncate text-sm font-semibold text-text-primary">
+                  {displayName}
+                </p>
+                <p className="truncate text-xs text-text-secondary">
+                  {user?.email}
+                </p>
+              </div>
+              <button
+                type="button"
                 role="menuitem"
-                aria-disabled="true"
-                tabIndex={-1}
-                className="rounded-md px-3 py-2 text-sm text-text-secondary"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  navigate("/profile");
+                }}
+                className="w-full rounded-md px-3 py-2 text-left text-sm text-text-primary hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-omni-blue"
               >
                 Profile
-              </div>
+              </button>
               <button
                 type="button"
                 role="menuitem"

@@ -14,12 +14,33 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from apps.accounts.models import PropertyAssignment, TeamInvitation, User
+from apps.accounts.models import (
+    PropertyAssignment,
+    TeamInvitation,
+    TeamMembership,
+    User,
+)
 from apps.properties.models import Property
 from common.constants import TeamInvitationStatus, UserRole
 
 
 class UserSelector:
+    @staticmethod
+    def get_active_property_managers(*, owner: User):
+        inactive_memberships = TeamMembership.objects.filter(
+            owner=owner,
+            user_id=OuterRef("pk"),
+            is_active=False,
+        )
+        return (
+            User.objects.filter(
+                role=UserRole.PROPERTY_MANAGER,
+                is_active=True,
+            )
+            .exclude(Exists(inactive_memberships))
+            .order_by("last_name", "first_name", "email")
+        )
+
     @staticmethod
     def get_team_members(
         *,

@@ -118,6 +118,7 @@ export function PropertyFormModal({
         </div>
         <Input
           label="Property code"
+          helperText="A unique reference for this property, such as PROP-001."
           required
           error={errors.code?.message}
           {...register("code")}

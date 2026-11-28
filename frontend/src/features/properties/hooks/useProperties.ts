@@ -9,6 +9,7 @@ import {
   assignPropertyManager,
   createProperty,
   fetchProperties,
+  fetchPropertyManagerOptions,
   fetchProperty,
   updateProperty,
 } from "../api/properties.api";
@@ -24,6 +25,7 @@ export const propertyQueryKeys = {
     [...propertyQueryKeys.lists(), params] as const,
   details: () => [...propertyQueryKeys.all, "detail"] as const,
   detail: (id: string) => [...propertyQueryKeys.details(), id] as const,
+  managerOptions: () => [...propertyQueryKeys.all, "manager-options"] as const,
 };
 
 function invalidateProperties(queryClient: ReturnType<typeof useQueryClient>) {
@@ -45,6 +47,14 @@ export function useProperty(id: string) {
     queryKey: propertyQueryKeys.detail(id),
     queryFn: () => fetchProperty(id),
     enabled: id.length > 0,
+  });
+}
+
+export function usePropertyManagerOptions(enabled = true) {
+  return useQuery({
+    queryKey: propertyQueryKeys.managerOptions(),
+    queryFn: fetchPropertyManagerOptions,
+    enabled,
   });
 }
 

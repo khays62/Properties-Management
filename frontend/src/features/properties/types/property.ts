@@ -35,6 +35,13 @@ export const propertyDetailsSchema = propertySchema.extend({
   units: z.array(propertyUnitSchema),
 });
 
+export const propertyManagerOptionSchema = z.object({
+  email: z.string().email(),
+  first_name: z.string(),
+  last_name: z.string(),
+  full_name: z.string(),
+});
+
 export interface PropertyInput {
   name: string;
   code: string;
@@ -66,5 +73,6 @@ export interface PropertyAssignment {
 
 export type Property = z.infer<typeof propertySchema>;
 export type PropertyDetails = z.infer<typeof propertyDetailsSchema>;
+export type PropertyManagerOption = z.infer<typeof propertyManagerOptionSchema>;
 export type PropertyUnit = z.infer<typeof propertyUnitSchema>;
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number];

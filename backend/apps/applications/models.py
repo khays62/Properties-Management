@@ -54,6 +54,33 @@ class Applicant(BaseModel):
         return f"{self.first_name} {self.last_name} ({self.email})"
 
 
+class ApplicantEmailVerification(BaseModel):
+    email = models.EmailField()
+    code_hash = models.CharField(max_length=128)
+    verification_token_hash = models.CharField(max_length=128, blank=True)
+    expires_at = models.DateTimeField()
+    verification_expires_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["email", "created_at"],
+                name="app_email_verify_created_idx",
+            ),
+            models.Index(
+                fields=["email", "expires_at"],
+                name="app_email_verify_expiry_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Email verification for {self.email}"
+
+
 class RentalApplication(BaseModel):
     listing = models.ForeignKey(
         Listing,

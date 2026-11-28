@@ -76,6 +76,7 @@ import {
   UnitsPage,
 } from "./features/workflows/pages";
 import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./features/profile/pages/ProfilePage";
 import { TenantPasswordSetupPage } from "./pages/TenantPasswordSetupPage";
 import { UnauthorizedPage } from "./pages/UnauthorizedPage";
 import {
@@ -219,6 +220,14 @@ export default function App() {
               element={
                 <WorkflowRoute allowedRoles={USER_ROLES}>
                   <NotificationListPage />
+                </WorkflowRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <WorkflowRoute allowedRoles={USER_ROLES}>
+                  <ProfilePage />
                 </WorkflowRoute>
               }
             />

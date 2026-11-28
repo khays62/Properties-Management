@@ -62,6 +62,10 @@ class TenantService:
                 "More than one user account matches the applicant email."
             )
         if matches:
+            if matches[0].role != UserRole.TENANT:
+                raise ConflictErrorResponse(
+                    "The applicant email is already used by a non-tenant account."
+                )
             return matches[0]
 
         try:

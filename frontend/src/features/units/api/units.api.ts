@@ -49,6 +49,13 @@ export async function fetchUnits(
   throw new Error("The server returned an invalid units response.");
 }
 
+export async function fetchNextUnitNumber(propertyId: string): Promise<string> {
+  const response = await api.get<unknown>("units/next-number/", {
+    params: { property: propertyId },
+  });
+  return z.object({ unit_number: z.string() }).parse(response.data).unit_number;
+}
+
 export async function fetchUnit(id: string): Promise<UnitDetails> {
   const response = await api.get<unknown>(`units/${id}/`);
   return unitDetailsSchema.parse(response.data);

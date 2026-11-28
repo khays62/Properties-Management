@@ -247,6 +247,8 @@ export function ListingFormModal({
                   onChange={(event) => {
                     field.onChange(event);
                     setValue("unit", "");
+                    setValue("rent_amount", "");
+                    setValue("deposit_amount", "");
                   }}
                 />
               )}
@@ -302,7 +304,22 @@ export function ListingFormModal({
                       name={field.name}
                       value={field.value ?? ""}
                       onBlur={field.onBlur}
-                      onChange={field.onChange}
+                      onChange={(event) => {
+                        field.onChange(event);
+                        const selectedUnit = units.find(
+                          (unit) => unit.id === event.target.value,
+                        );
+                        setValue(
+                          "rent_amount",
+                          selectedUnit ? String(selectedUnit.rent_amount) : "",
+                        );
+                        setValue(
+                          "deposit_amount",
+                          selectedUnit
+                            ? String(selectedUnit.deposit_amount)
+                            : "",
+                        );
+                      }}
                     />
                   )}
                 />
@@ -331,6 +348,12 @@ export function ListingFormModal({
           label="Monthly rent"
           required
           min="0.01"
+          disabled={mode === "create"}
+          helperText={
+            mode === "create"
+              ? "Automatically filled from the selected unit."
+              : undefined
+          }
           error={errors.rent_amount?.message}
           {...register("rent_amount")}
         />
@@ -338,6 +361,12 @@ export function ListingFormModal({
           label="Deposit amount"
           required
           min="0"
+          disabled={mode === "create"}
+          helperText={
+            mode === "create"
+              ? "Automatically filled from the selected unit."
+              : undefined
+          }
           error={errors.deposit_amount?.message}
           {...register("deposit_amount")}
         />
