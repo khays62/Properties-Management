@@ -19,7 +19,7 @@ import { FinanceNavigation } from "../components/FinanceNavigation";
 import { PaymentActionsMenu } from "../components/PaymentActionsMenu";
 import { PaymentCreateModal } from "../components/PaymentCreateModal";
 import { PaymentWorkflowDialogs } from "../components/PaymentWorkflowDialogs";
-import { useCreatePayment, usePayments } from "../hooks/useFinance";
+import { useCreateAndAllocatePayment, usePayments } from "../hooks/useFinance";
 import {
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
@@ -64,8 +64,11 @@ export function PaymentListPage() {
     user?.role === "OWNER" ||
     user?.role === "PROPERTY_MANAGER" ||
     user?.role === "ACCOUNTANT";
-  const canSelectTenant =
-    user?.role === "OWNER" || user?.role === "PROPERTY_MANAGER";
+  const canSelectTenant = [
+    "OWNER",
+    "PROPERTY_MANAGER",
+    "ACCOUNTANT",
+  ].includes(user?.role ?? "");
   const search = searchParams.get("search") ?? "";
   const [searchValue, setSearchValue] = useState(search);
   const rawStatus = searchParams.get("status") ?? "";
@@ -84,7 +87,7 @@ export function PaymentListPage() {
     page,
   };
   const query = usePayments(params);
-  const createMutation = useCreatePayment();
+  const createMutation = useCreateAndAllocatePayment();
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentDetails | null>(
     null,
@@ -246,7 +249,7 @@ export function PaymentListPage() {
       <FinanceNavigation />
       <PageHeader
         title="Payments"
-        subtitle="Record tenant payments and track backend-managed allocations."
+        subtitle="Record tenant payments and track backend-managed allocations. Completed means the payment was recorded successfully; the rent charge may still have a balance."
         actions={
           canManage ? (
             <Button type="button" onClick={() => setCreateOpen(true)}>
@@ -298,7 +301,11 @@ export function PaymentListPage() {
         isSaving={createMutation.isPending}
         onClose={() => setCreateOpen(false)}
         onSave={(values) => createMutation.mutateAsync(values)}
-        onSaved={() => toastService.success("Payment recorded as pending.")}
+        onSaved={() =>
+          toastService.success(
+            "Payment allocated and receipt generated successfully.",
+          )
+        }
       />
       <PaymentWorkflowDialogs
         payment={selectedPayment}

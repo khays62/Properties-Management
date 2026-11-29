@@ -1,5 +1,5 @@
 from django.db.models import QuerySet
-from rest_framework import mixins, serializers, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -9,6 +9,7 @@ from apps.audit.services.audit_log_service import AuditContext
 from .models import Deposit, Payment, Receipt, RentCharge, RentSchedule
 from .permissions import CanManageFinance, CanManagePayments
 from .selectors.deposit_selector import DepositSelector
+from .selectors.finance_access_selector import FinanceAccessSelector
 from .selectors.payment_selector import PaymentSelector
 from .selectors.receipt_selector import ReceiptSelector
 from .selectors.rent_charge_selector import RentChargeSelector
@@ -17,10 +18,14 @@ from .serializers import (
     DepositPaymentSerializer,
     DepositRefundSerializer,
     DepositSerializer,
+    FinanceLeaseOptionSerializer,
     InvoiceSerializer,
+    PaymentCreateAndAllocateSerializer,
     PaymentDetailSerializer,
     PaymentSerializer,
+    ReceiptDetailSerializer,
     ReceiptSerializer,
+    RentChargeGenerationSerializer,
     RentChargeGenerateSerializer,
     RentChargeSerializer,
     RentScheduleSerializer,
@@ -30,6 +35,22 @@ from .services.invoice_service import InvoiceService
 from .services.payment_service import PaymentService
 from .services.rent_charge_service import RentChargeService
 from .services.rent_schedule_service import RentScheduleService
+
+
+class FinanceLeaseOptionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = FinanceLeaseOptionSerializer
+    permission_classes = (CanManageFinance,)
+    allow_tenant_read = False
+
+    def get_queryset(self) -> QuerySet:
+        return FinanceAccessSelector.get_accessible_leases(
+            user=self.request.user,
+        ).select_related(
+            "tenant",
+            "tenant__user",
+            "unit",
+            "unit__property",
+        )
 
 
 class DepositViewSet(
@@ -145,12 +166,18 @@ class RentChargeViewSet(
     def generate(self, request: Request) -> Response:
         input_serializer = RentChargeGenerateSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
-        charges = RentChargeService.generate_monthly_charges(
+        generated = RentChargeService.generate_monthly_charges_with_results(
             created_by=request.user,
             **input_serializer.validated_data,
         )
+        charges = []
+        for charge, was_created in generated:
+            charge.generation_action = (
+                "CREATED" if was_created else "ALREADY_GENERATED"
+            )
+            charges.append(charge)
         return Response(
-            RentChargeSerializer(
+            RentChargeGenerationSerializer(
                 charges,
                 many=True,
                 context=self.get_serializer_context(),
@@ -202,6 +229,27 @@ class PaymentViewSet(
             **serializer.validated_data,
         )
 
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="record-and-allocate",
+    )
+    def record_and_allocate(self, request: Request) -> Response:
+        input_serializer = PaymentCreateAndAllocateSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        payment = PaymentService.create_and_allocate_payment(
+            created_by=request.user,
+            audit_context=AuditContext.from_request(request),
+            **input_serializer.validated_data,
+        )
+        return Response(
+            PaymentDetailSerializer(
+                payment,
+                context=self.get_serializer_context(),
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
     @action(detail=True, methods=["post"], url_path="allocate")
     def allocate(self, request: Request, pk: str | None = None) -> Response:
         input_serializer = AllocatePaymentSerializer(data=request.data)
@@ -240,6 +288,11 @@ class ReceiptViewSet(
 ):
     serializer_class = ReceiptSerializer
     permission_classes = (CanManagePayments,)
+
+    def get_serializer_class(self) -> type[serializers.Serializer]:
+        if self.action == "retrieve":
+            return ReceiptDetailSerializer
+        return ReceiptSerializer
 
     def get_queryset(self) -> QuerySet[Receipt]:
         return ReceiptSelector.get_receipts(

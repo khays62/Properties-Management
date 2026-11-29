@@ -101,6 +101,14 @@ class ListingViewSet(
         listing = ListingService.expire_listing(self.get_object())
         return Response(self.get_serializer(listing).data)
 
+    @action(detail=True, methods=["post"], url_path="relist")
+    def relist(self, request: Request, pk: str | None = None) -> Response:
+        listing = ListingService.relist_listing(
+            self.get_object(),
+            created_by=request.user,
+        )
+        return Response(self.get_serializer(listing).data)
+
     @action(
         detail=False,
         methods=["get"],

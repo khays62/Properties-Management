@@ -180,6 +180,7 @@ export function ListingListPage() {
               })
             }
             onEdit={() => setEditingListing(listing)}
+            onRelisted={(draft) => navigate(`/listings/${draft.id}`)}
           />
         ),
       },

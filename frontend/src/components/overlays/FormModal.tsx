@@ -14,6 +14,7 @@ export interface FormModalProps {
   submitLabel?: string;
   cancelLabel?: string;
   isSubmitting?: boolean;
+  isSubmitDisabled?: boolean;
   error?: ReactNode;
   submitVariant?: ButtonVariant;
   className?: string;
@@ -25,6 +26,7 @@ export function FormModal({
   className,
   description,
   error,
+  isSubmitDisabled = false,
   isSubmitting = false,
   onClose,
   onSubmit,
@@ -56,6 +58,7 @@ export function FormModal({
             type="submit"
             form={formId}
             variant={submitVariant}
+            disabled={isSubmitDisabled}
             isLoading={isSubmitting}
           >
             {submitLabel}

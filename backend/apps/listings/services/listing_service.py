@@ -1,4 +1,6 @@
+from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
@@ -6,10 +8,17 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
+from apps.applications.models import RentalApplication
 from apps.audit.services.audit_log_service import AuditContext, AuditLogService
 from apps.properties.models import Unit
 from apps.properties.selectors.property_selector import PropertySelector
-from common.constants import AuditAction, ListingStatus, PropertyStatus, UnitStatus
+from common.constants import (
+    ApplicationStatus,
+    AuditAction,
+    ListingStatus,
+    PropertyStatus,
+    UnitStatus,
+)
 from common.exceptions import ConflictErrorResponse, PermissionDeniedResponse
 
 from ..models import ACTIVE_LISTING_STATUSES, Listing
@@ -64,6 +73,13 @@ class ListingService:
             if listing.status not in (ListingStatus.DRAFT, ListingStatus.PAUSED):
                 raise ConflictErrorResponse(
                     "Only draft or paused listings can be published."
+                )
+            if (
+                listing.expires_at is not None
+                and listing.expires_at <= timezone.now()
+            ):
+                raise ConflictErrorResponse(
+                    "An expired listing cannot be published."
                 )
             if unit.property.status == PropertyStatus.ARCHIVED:
                 raise ConflictErrorResponse(
@@ -159,13 +175,130 @@ class ListingService:
                 raise ConflictErrorResponse(
                     "Only published or paused listings can be expired."
                 )
-            if unit.status != UnitStatus.LISTED:
+            return ListingService._expire_locked_listing(listing, unit)
+
+    @classmethod
+    def expire_due_listings(
+        cls,
+        *,
+        now: datetime | None = None,
+    ) -> list[Listing]:
+        expiration_time = now or timezone.now()
+        listing_ids = list(
+            Listing.objects.filter(
+                status__in=ACTIVE_LISTING_STATUSES,
+                expires_at__lte=expiration_time,
+            )
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        expired = []
+        for listing_id in listing_ids:
+            result = cls._expire_listing_if_due(
+                listing_id=listing_id,
+                now=expiration_time,
+            )
+            if result is not None:
+                expired.append(result)
+        return expired
+
+    @classmethod
+    def relist_listing(
+        cls,
+        listing: Listing,
+        *,
+        created_by: User,
+    ) -> Listing:
+        with transaction.atomic():
+            listing, unit = cls._lock_listing(listing)
+            if not PropertySelector.user_can_manage_property(
+                created_by,
+                unit.property,
+            ):
+                raise PermissionDeniedResponse(
+                    "You do not have permission to relist this unit."
+                )
+            if listing.status not in (ListingStatus.CLOSED, ListingStatus.EXPIRED):
                 raise ConflictErrorResponse(
-                    "An active listing must have a listed unit to be expired."
+                    "Only closed or expired listings can be relisted."
+                )
+            if unit.status != UnitStatus.AVAILABLE:
+                raise ConflictErrorResponse(
+                    "The unit must be available before it can be relisted."
+                )
+            if unit.property.status == PropertyStatus.ARCHIVED:
+                raise ConflictErrorResponse(
+                    "Archived properties cannot have listings."
+                )
+            if Listing.objects.filter(
+                unit=unit,
+                status__in=ACTIVE_LISTING_STATUSES,
+            ).exists():
+                raise ConflictErrorResponse(
+                    "This unit already has an active listing."
                 )
 
-            listing.status = ListingStatus.EXPIRED
-            listing.save(update_fields=["status", "updated_at"])
+            existing_draft = Listing.objects.filter(
+                unit=unit,
+                status=ListingStatus.DRAFT,
+            ).order_by("-created_at").first()
+            if existing_draft is not None:
+                return existing_draft
+
+            draft = Listing(
+                unit=unit,
+                title=listing.title,
+                description=listing.description,
+                rent_amount=unit.rent_amount,
+                deposit_amount=unit.deposit_amount,
+                available_date=max(listing.available_date, timezone.localdate()),
+                expires_at=None,
+                status=ListingStatus.DRAFT,
+            )
+            cls._validate(draft)
+            draft.save()
+        return draft
+
+    @classmethod
+    def _expire_listing_if_due(
+        cls,
+        *,
+        listing_id: UUID,
+        now: datetime,
+    ) -> Listing | None:
+        with transaction.atomic():
+            try:
+                listing = Listing.objects.select_for_update().get(pk=listing_id)
+            except Listing.DoesNotExist:
+                return None
+            if (
+                listing.status not in ACTIVE_LISTING_STATUSES
+                or listing.expires_at is None
+                or listing.expires_at > now
+            ):
+                return None
+            if RentalApplication.objects.filter(
+                listing=listing,
+                status__in=(
+                    ApplicationStatus.SUBMITTED,
+                    ApplicationStatus.UNDER_REVIEW,
+                    ApplicationStatus.SCREENING,
+                    ApplicationStatus.APPROVED,
+                ),
+            ).exists():
+                return None
+            unit = (
+                Unit.objects.select_for_update()
+                .select_related("property")
+                .get(pk=listing.unit_id)
+            )
+            return cls._expire_locked_listing(listing, unit)
+
+    @staticmethod
+    def _expire_locked_listing(listing: Listing, unit: Unit) -> Listing:
+        listing.status = ListingStatus.EXPIRED
+        listing.save(update_fields=["status", "updated_at"])
+        if unit.status == UnitStatus.LISTED:
             unit.status = UnitStatus.AVAILABLE
             unit.save(update_fields=["status", "updated_at"])
         return listing

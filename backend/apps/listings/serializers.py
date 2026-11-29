@@ -11,6 +11,7 @@ from .models import (
 
 class ListingSerializer(serializers.ModelSerializer):
     unit_number = serializers.CharField(source="unit.unit_number", read_only=True)
+    unit_status = serializers.CharField(source="unit.status", read_only=True)
     property_name = serializers.CharField(
         source="unit.property.name",
         read_only=True,
@@ -22,6 +23,7 @@ class ListingSerializer(serializers.ModelSerializer):
             "id",
             "unit",
             "unit_number",
+            "unit_status",
             "property_name",
             "title",
             "description",

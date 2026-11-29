@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import Q, QuerySet, Subquery
 
-from apps.accounts.models import User
+from apps.accounts.models import TeamMembership, User
 from apps.leases.models import Lease, Tenant
 from apps.leases.selectors.lease_selector import LeaseSelector
+from apps.properties.models import Property
 from apps.properties.selectors.property_selector import PropertySelector
 from common.constants import UserRole
 from common.permissions import has_role
@@ -23,15 +24,27 @@ def tenant_name_search(value: str, *, user_lookup: str) -> Q:
 
 class FinanceAccessSelector:
     @staticmethod
-    def get_accessible_leases(*, user: User) -> QuerySet[Lease]:
+    def get_accessible_properties(*, user: User) -> QuerySet[Property]:
         if has_role(user, (UserRole.ACCOUNTANT,)):
-            return Lease.objects.all()
+            owner_ids = TeamMembership.objects.filter(
+                user=user,
+                is_active=True,
+                owner__role=UserRole.OWNER,
+                owner__is_active=True,
+            ).values("owner_id")
+            return Property.objects.filter(owner_id__in=Subquery(owner_ids))
+        return PropertySelector.get_queryset(user)
+
+    @classmethod
+    def get_accessible_leases(cls, *, user: User) -> QuerySet[Lease]:
+        if has_role(user, (UserRole.ACCOUNTANT,)):
+            return Lease.objects.filter(
+                unit__property__in=cls.get_accessible_properties(user=user)
+            )
         return LeaseSelector.get_queryset(user=user)
 
     @classmethod
     def get_accessible_tenants(cls, *, user: User) -> QuerySet[Tenant]:
-        if has_role(user, (UserRole.ACCOUNTANT,)):
-            return Tenant.objects.all()
         accessible_leases = cls.get_accessible_leases(user=user)
         inaccessible_leases = Lease.objects.exclude(pk__in=accessible_leases)
         return Tenant.objects.filter(
@@ -57,16 +70,14 @@ class FinanceAccessSelector:
         user: User,
         lease_lookup: str,
     ) -> QuerySet:
-        if has_role(user, (UserRole.ACCOUNTANT,)):
-            return queryset
         return queryset.filter(
             **{f"{lease_lookup}__in": cls.get_accessible_leases(user=user)}
         )
 
-    @staticmethod
-    def user_can_manage_lease(*, user: User, lease: Lease) -> bool:
+    @classmethod
+    def user_can_manage_lease(cls, *, user: User, lease: Lease) -> bool:
         if has_role(user, (UserRole.ACCOUNTANT,)):
-            return True
+            return cls.get_accessible_leases(user=user).filter(pk=lease.pk).exists()
         return PropertySelector.user_can_manage_property(
             user,
             lease.unit.property,

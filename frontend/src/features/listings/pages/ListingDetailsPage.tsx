@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { Breadcrumbs, PageHeader } from "../../../components/data";
 import { ErrorState } from "../../../components/feedback/ErrorState";
@@ -36,6 +36,7 @@ function formatAvailableDate(value: string): string {
 export function ListingDetailsPage() {
   const { listingId = "" } = useParams<{ listingId: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const listingQuery = useListing(listingId);
   const listing = listingQuery.data;
   const unitQuery = useUnit(listing?.unit ?? "");
@@ -139,6 +140,7 @@ export function ListingDetailsPage() {
           <ListingActionsMenu
             listing={listing}
             onEdit={() => setEditingListing(listing)}
+            onRelisted={(draft) => navigate(`/listings/${draft.id}`)}
           />
         }
       />

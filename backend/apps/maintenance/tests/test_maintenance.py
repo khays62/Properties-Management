@@ -123,16 +123,21 @@ class MaintenanceApiTests(APITestCase):
         self.unit.save(update_fields=["status", "updated_at"])
         self.client.force_authenticate(self.tenant_user)
 
-    def create_ticket(self):
+    def create_ticket(self, *, created_by=None, title="Leaking kitchen sink"):
+        created_by = created_by or self.tenant_user
+        self.client.force_authenticate(created_by)
+        payload = {
+            "unit": str(self.unit.pk),
+            "title": title,
+            "description": "Water is leaking beneath the sink.",
+            "category": "PLUMBING",
+            "priority": "HIGH",
+        }
+        if created_by != self.tenant_user:
+            payload["tenant"] = str(self.tenant.pk)
         response = self.client.post(
             reverse("maintenance:ticket-list"),
-            {
-                "unit": str(self.unit.pk),
-                "title": "Leaking kitchen sink",
-                "description": "Water is leaking beneath the sink.",
-                "category": "PLUMBING",
-                "priority": "HIGH",
-            },
+            payload,
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -150,6 +155,26 @@ class MaintenanceApiTests(APITestCase):
             ),
             [MaintenanceActivityAction.CREATED],
         )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.owner,
+                type=NotificationType.MAINTENANCE,
+                title="New maintenance request",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.manager,
+                type=NotificationType.MAINTENANCE,
+                title="New maintenance request",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tenant_user,
+                type=NotificationType.MAINTENANCE,
+            ).exists()
+        )
         response = self.client.get(
             reverse("maintenance:ticket-detail", kwargs={"pk": ticket.pk})
         )
@@ -164,6 +189,110 @@ class MaintenanceApiTests(APITestCase):
             response.data["activities"][0]["performed_by_name"],
             self.tenant_user.email,
         )
+
+    def test_owner_created_ticket_notifies_tenant_and_property_manager(self):
+        self.create_ticket(
+            created_by=self.owner,
+            title="Owner reported broken heater",
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tenant_user,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Owner reported broken heater",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.manager,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Owner reported broken heater",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.owner,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Owner reported broken heater",
+            ).exists()
+        )
+
+    def test_manager_created_ticket_notifies_owner_and_tenant(self):
+        self.create_ticket(
+            created_by=self.manager,
+            title="Manager reported broken heater",
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.owner,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Manager reported broken heater",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tenant_user,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Manager reported broken heater",
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.manager,
+                type=NotificationType.MAINTENANCE,
+                message__contains="Manager reported broken heater",
+            ).exists()
+        )
+
+    def test_owner_manager_options_are_scoped_to_ticket_property(self):
+        ticket_id = self.create_ticket()
+        other_manager = User.objects.create_user(
+            email="other-maintenance-manager@example.com",
+            password="test-password",
+            role=UserRole.PROPERTY_MANAGER,
+        )
+        TeamMembership.objects.create(owner=self.owner, user=other_manager)
+        other_property = Property.objects.create(
+            owner=self.owner,
+            name="Other Property",
+            code="MAINT-TEST-02",
+            address="200 Maintenance Street",
+            city="Mogadishu",
+            country="Somalia",
+            status=PropertyStatus.ACTIVE,
+        )
+        PropertyAssignment.objects.create(
+            property_id=other_property.pk,
+            manager=other_manager,
+        )
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.get(
+            reverse(
+                "maintenance:ticket-manager-options",
+                kwargs={"pk": ticket_id},
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], str(self.manager.pk))
+        self.assertEqual(response.data[0]["full_name"], self.manager.email)
+        self.assertNotIn(str(other_manager.pk), str(response.data))
+
+    def test_tenant_cannot_request_manager_options(self):
+        ticket_id = self.create_ticket()
+
+        response = self.client.get(
+            reverse(
+                "maintenance:ticket-manager-options",
+                kwargs={"pk": ticket_id},
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_tenant_cannot_create_ticket_for_unoccupied_unit(self):
         self.unit.status = UnitStatus.AVAILABLE
@@ -280,14 +409,14 @@ class MaintenanceApiTests(APITestCase):
                 user=self.tenant_user,
                 type=NotificationType.MAINTENANCE,
             ).count(),
-            2,
+            3,
         )
         self.assertEqual(
             Notification.objects.filter(
                 user=self.manager,
                 type=NotificationType.MAINTENANCE,
             ).count(),
-            1,
+            2,
         )
 
     def test_only_open_tickets_can_be_assigned_or_cancelled(self):

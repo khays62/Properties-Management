@@ -104,6 +104,8 @@ export function LeaseCreateModal({
     control,
     name: "application",
   });
+  const monthlyRent = useWatch({ control, name: "monthly_rent" });
+  const depositAmount = useWatch({ control, name: "deposit_amount" });
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const selectedApplication = applicationsQuery.data?.find(
     (application) => application.id === selectedApplicationId,
@@ -277,16 +279,22 @@ export function LeaseCreateModal({
               label="Monthly rent"
               required
               min="0.01"
+              disabled
+              value={monthlyRent}
+              helperText="Filled from the approved listing and cannot be changed here."
               error={errors.monthly_rent?.message}
-              {...register("monthly_rent")}
             />
+            <input type="hidden" {...register("monthly_rent")} />
             <CurrencyField
               label="Security deposit"
               required
               min="0"
+              disabled
+              value={depositAmount}
+              helperText="Filled from the approved listing; collect and manage it separately from rent."
               error={errors.deposit_amount?.message}
-              {...register("deposit_amount")}
             />
+            <input type="hidden" {...register("deposit_amount")} />
             <div className="space-y-2">
               <Input
                 label="Payment due day"
@@ -295,6 +303,7 @@ export function LeaseCreateModal({
                 min="1"
                 max="31"
                 step="1"
+                helperText="Rent is due on this day each month. If a month is shorter, its last day is used."
                 error={errors.payment_due_day?.message}
                 {...register("payment_due_day", { valueAsNumber: true })}
               />

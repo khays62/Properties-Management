@@ -22,6 +22,14 @@ Application and screening records are visible only to owners of the related prop
 6. Termination and expiry release the unit to `AVAILABLE` but do not reopen the closed listing. Expiry is allowed only after the lease end date.
 7. Approved, active, and expiring leases block overlapping periods for the same unit. The service validates periods while holding the unit lock; model and serializer validation provide additional checks.
 
+## Listing expiry and relisting
+
+1. `available_date` is the earliest move-in date; `expires_at` is the public listing deadline, interpreted in Africa/Mogadishu by the form and stored in UTC.
+2. At the expiration time, public listing and detail endpoints hide the listing and no new application can be submitted. If there are no submitted, under-review, screening, or approved applications, a published or paused listing becomes `EXPIRED` and a unit still marked `LISTED` returns to `AVAILABLE`; an occupied unit is never changed.
+3. If an application was submitted before expiry, the listing stays internally published and the unit stays listed while that application is being reviewed, so the existing application can still proceed to a lease. The listing is expired and the unit released on a later scheduler run after all such applications are rejected or withdrawn.
+4. The `expire_listings` management command performs the status transition. Production must run it at least once per minute; public endpoints and application submission also enforce `expires_at` immediately so scheduler delay cannot leave an expired listing publicly usable.
+5. A closed or expired listing remains as history. `Re-list this unit` creates or opens a new draft for that same available unit, using the unit's current rent and deposit when creating a draft. The owner or assigned manager reviews the draft and publishes it; no duplicate unit is created.
+
 ## Renewal alerts
 
 The renewal service creates idempotent alerts 90, 60, and 30 days before lease expiry. When an active lease enters its 90-day window, it moves to `EXPIRING` and a status-history entry is recorded. The generation service must be called by a scheduled job; no scheduler is configured by this module.

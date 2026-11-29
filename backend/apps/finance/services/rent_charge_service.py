@@ -30,6 +30,25 @@ class RentChargeService:
         created_by: User,
         today: date | None = None,
     ) -> RentCharge:
+        charge, _ = cls._generate_monthly_charge_with_result(
+            schedule,
+            billing_month=billing_month,
+            billing_year=billing_year,
+            created_by=created_by,
+            today=today,
+        )
+        return charge
+
+    @classmethod
+    def _generate_monthly_charge_with_result(
+        cls,
+        schedule: RentSchedule,
+        *,
+        billing_month: int,
+        billing_year: int,
+        created_by: User,
+        today: date | None = None,
+    ) -> tuple[RentCharge, bool]:
         today = today or timezone.localdate()
         with transaction.atomic():
             locked_schedule = (
@@ -74,7 +93,7 @@ class RentChargeService:
                 billing_year=billing_year,
             ).first()
             if existing is not None:
-                return existing
+                return existing, False
 
             charge = RentCharge(
                 lease=locked_schedule.lease,
@@ -91,7 +110,7 @@ class RentChargeService:
             )
             validate_model(charge)
             charge.save()
-        return charge
+        return charge, True
 
     @classmethod
     def generate_monthly_charges(
@@ -102,6 +121,25 @@ class RentChargeService:
         created_by: User,
         today: date | None = None,
     ) -> list[RentCharge]:
+        return [
+            charge
+            for charge, _ in cls.generate_monthly_charges_with_results(
+                billing_month=billing_month,
+                billing_year=billing_year,
+                created_by=created_by,
+                today=today,
+            )
+        ]
+
+    @classmethod
+    def generate_monthly_charges_with_results(
+        cls,
+        *,
+        billing_month: int,
+        billing_year: int,
+        created_by: User,
+        today: date | None = None,
+    ) -> list[tuple[RentCharge, bool]]:
         today = today or timezone.localdate()
         cls._get_due_date(
             1,
@@ -125,7 +163,7 @@ class RentChargeService:
             ):
                 continue
             generated.append(
-                cls.generate_monthly_charge(
+                cls._generate_monthly_charge_with_result(
                     schedule,
                     billing_month=billing_month,
                     billing_year=billing_year,

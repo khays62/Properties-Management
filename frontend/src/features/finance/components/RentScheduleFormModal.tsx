@@ -21,7 +21,7 @@ import {
   type RentScheduleCreateInput,
   type RentScheduleUpdateInput,
 } from "../types/finance";
-import type { LeaseDetails } from "../../leases/types/lease";
+import type { FinanceLeaseOption } from "../types/finance";
 
 const schema = z.object({
   lease: z.string().uuid("Select a lease."),
@@ -33,7 +33,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 export type RentScheduleFormMode = "create" | "edit";
 
-function isScheduleEligibleLease(lease: LeaseDetails): boolean {
+function isScheduleEligibleLease(lease: FinanceLeaseOption): boolean {
   return lease.status === "ACTIVE" || lease.status === "EXPIRING";
 }
 

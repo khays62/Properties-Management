@@ -1,12 +1,17 @@
-import type {
-  ListingStatus,
-  ListingTransitionAction,
-} from "../types/listing";
+import type { Listing, ListingAction } from "../types/listing";
 
 export function getListingAvailableActions(
-  status: ListingStatus,
-): ListingTransitionAction[] {
-  if (status === "DRAFT" || status === "PAUSED") return ["publish"];
-  if (status === "PUBLISHED") return ["pause", "close"];
+  listing: Pick<Listing, "status" | "unit_status">,
+): ListingAction[] {
+  if (listing.status === "DRAFT" || listing.status === "PAUSED") {
+    return ["publish"];
+  }
+  if (listing.status === "PUBLISHED") return ["pause", "close"];
+  if (
+    (listing.status === "CLOSED" || listing.status === "EXPIRED") &&
+    listing.unit_status === "AVAILABLE"
+  ) {
+    return ["relist"];
+  }
   return [];
 }

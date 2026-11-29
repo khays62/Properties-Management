@@ -4,6 +4,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import { notificationQueryKeys } from "../../notifications/hooks/useNotifications";
 import type {
   MaintenanceAssignmentInput,
   MaintenanceCreateInput,
@@ -19,6 +20,7 @@ import {
   createMaintenanceTicket,
   fetchMaintenanceActivities,
   fetchMaintenanceLeases,
+  fetchMaintenanceManagerOptions,
   fetchMaintenanceProperties,
   fetchMaintenanceTenants,
   fetchMaintenanceTicket,
@@ -39,6 +41,8 @@ export const maintenanceQueryKeys = {
   detail: (id: string) => [...maintenanceQueryKeys.details(), id] as const,
   activities: (ticketId: string) =>
     [...maintenanceQueryKeys.all, "activities", ticketId] as const,
+  managerOptions: (ticketId: string) =>
+    [...maintenanceQueryKeys.all, "manager-options", ticketId] as const,
   units: () => [...maintenanceQueryKeys.all, "unit-options"] as const,
   properties: () => [...maintenanceQueryKeys.all, "property-options"] as const,
   tenants: () => [...maintenanceQueryKeys.all, "tenant-options"] as const,
@@ -85,6 +89,14 @@ export function useMaintenanceActivities(ticketId: string) {
   });
 }
 
+export function useMaintenanceManagerOptions(ticketId: string, enabled = true) {
+  return useQuery({
+    queryKey: maintenanceQueryKeys.managerOptions(ticketId),
+    queryFn: () => fetchMaintenanceManagerOptions(ticketId),
+    enabled: enabled && ticketId.length > 0,
+  });
+}
+
 export function useMaintenanceUnits(enabled = true) {
   return useQuery({
     queryKey: maintenanceQueryKeys.units(),
@@ -122,7 +134,13 @@ export function useCreateMaintenanceTicket() {
   return useMutation({
     mutationFn: (values: MaintenanceCreateInput) =>
       createMaintenanceTicket(values),
-    onSuccess: () => invalidateTickets(client),
+    onSuccess: () =>
+      Promise.all([
+        invalidateTickets(client),
+        client.invalidateQueries({
+          queryKey: notificationQueryKeys.lists(),
+        }),
+      ]),
   });
 }
 

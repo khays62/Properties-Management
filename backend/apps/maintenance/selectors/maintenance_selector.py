@@ -2,7 +2,7 @@ from uuid import UUID
 
 from django.db.models import Count, Q, QuerySet
 
-from apps.accounts.models import User
+from apps.accounts.models import PropertyAssignment, User
 from apps.leases.models import Tenant
 from apps.properties.models import Unit
 from apps.properties.selectors.property_selector import PropertySelector
@@ -20,6 +20,25 @@ MANAGER_ROLES = (UserRole.OWNER, UserRole.PROPERTY_MANAGER)
 
 
 class MaintenanceSelector:
+    @staticmethod
+    def get_assignable_managers(*, ticket: MaintenanceTicket) -> QuerySet[User]:
+        property_obj = ticket.unit.property
+        return (
+            User.objects.filter(
+                role=UserRole.PROPERTY_MANAGER,
+                is_active=True,
+                property_assignments__in=PropertyAssignment.objects.filter(
+                    property_id=property_obj.pk,
+                    is_active=True,
+                    suspended_by_membership=False,
+                ),
+                team_memberships__owner_id=property_obj.owner_id,
+                team_memberships__is_active=True,
+            )
+            .distinct()
+            .order_by("first_name", "last_name", "email")
+        )
+
     @staticmethod
     def get_queryset(*, user: User) -> QuerySet[MaintenanceTicket]:
         queryset = MaintenanceTicket.objects.select_related(

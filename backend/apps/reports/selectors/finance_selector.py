@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db.models import QuerySet, Sum
 
 from apps.accounts.models import User
+from apps.finance.selectors.finance_access_selector import FinanceAccessSelector
 from apps.finance.models import Deposit, Payment, PaymentAllocation, RentCharge
 from common.constants import (
     DepositStatus,
@@ -71,13 +72,12 @@ class FinanceSelector:
             queryset = queryset.filter(status=filters.status)
         if has_role(user, (UserRole.TENANT,)):
             queryset = queryset.filter(tenant__user=user)
-        elif not has_role(user, (UserRole.ACCOUNTANT,)):
-            accessible_tenant_ids = (
-                ReportScope.get_leases(user=user, filters=filters)
-                .values("tenant_id")
-                .distinct()
+        else:
+            queryset = queryset.filter(
+                tenant__in=FinanceAccessSelector.get_accessible_tenants(
+                    user=user
+                )
             )
-            queryset = queryset.filter(tenant_id__in=accessible_tenant_ids)
         return apply_date_range(
             queryset,
             field="payment_date",

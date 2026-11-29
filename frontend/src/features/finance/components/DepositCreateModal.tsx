@@ -11,8 +11,10 @@ import { CreateEditModal } from "../../../components/overlays/CreateEditModal";
 import { Input } from "../../../components/ui/Input";
 import { getFinanceErrorMessage } from "../api/finance.api";
 import { useFinanceLeaseOptions } from "../hooks/useFinance";
-import type { LeaseDetails } from "../../leases/types/lease";
-import type { DepositCreateInput } from "../types/finance";
+import type {
+  DepositCreateInput,
+  FinanceLeaseOption,
+} from "../types/finance";
 
 const schema = z.object({
   lease: z.string().uuid("Select or enter a valid lease."),
@@ -29,7 +31,7 @@ export interface DepositCreateModalProps {
   onSaved?: () => void;
 }
 
-function isDepositEligibleLease(lease: LeaseDetails): boolean {
+function isDepositEligibleLease(lease: FinanceLeaseOption): boolean {
   return ["APPROVED", "ACTIVE", "EXPIRING"].includes(lease.status);
 }
 

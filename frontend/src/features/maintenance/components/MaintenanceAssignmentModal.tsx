@@ -4,17 +4,21 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { FormModal } from "../../../components/overlays/FormModal";
-import { NotesField } from "../../../components/form";
+import { EmptyState } from "../../../components/feedback/EmptyState";
+import { ErrorState } from "../../../components/feedback/ErrorState";
+import { LoadingState } from "../../../components/feedback/LoadingState";
+import { EntitySelector, NotesField } from "../../../components/form";
 import { Input } from "../../../components/ui/Input";
 import { useAuth } from "../../../hooks/useAuth";
+import { getMaintenanceErrorMessage } from "../api/maintenance.api";
+import { useMaintenanceManagerOptions } from "../hooks/useMaintenance";
 import type {
   MaintenanceAssignmentInput,
   MaintenanceTicket,
 } from "../types/maintenance";
-import { getMaintenanceErrorMessage } from "../api/maintenance.api";
 
 const schema = z.object({
-  assigned_to: z.string().uuid("Select or enter a valid property manager."),
+  assigned_to: z.string().uuid("Select a valid Property Manager."),
   notes: z.string(),
 });
 
@@ -37,6 +41,10 @@ export function MaintenanceAssignmentModal({
 }: MaintenanceAssignmentModalProps) {
   const { user } = useAuth();
   const isPropertyManager = user?.role === "PROPERTY_MANAGER";
+  const managersQuery = useMaintenanceManagerOptions(
+    ticket?.id ?? "",
+    Boolean(ticket) && !isPropertyManager,
+  );
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const {
     formState: { errors, isSubmitting },
@@ -79,33 +87,69 @@ export function MaintenanceAssignmentModal({
       title="Assign maintenance ticket"
       description={
         ticket
-          ? `Assign ticket "${ticket.title}". Only an assigned property manager can be selected; the backend verifies the manager's property assignment.`
+          ? `Choose a Property Manager assigned to ${ticket.property_name ?? "this property"}.`
           : undefined
       }
       onClose={close}
       onSubmit={(event) => void submit(event)}
       submitLabel="Assign ticket"
       isSubmitting={isSaving || isSubmitting}
+      isSubmitDisabled={
+        !isPropertyManager &&
+        (managersQuery.isLoading ||
+          managersQuery.isError ||
+          !managersQuery.data?.length)
+      }
       error={submissionError}
     >
       {isPropertyManager ? (
         <Input
           label="Assigned property manager"
-          value={`${user?.email ?? ""} (${user?.id ?? ""})`}
+          value={
+            [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
+            user?.email ||
+            ""
+          }
           readOnly
           helperText="This ticket will be assigned to your account."
         />
       ) : (
-        <Input
-          label="Property manager"
-          placeholder="Enter the manager reference"
-          required
-          error={errors.assigned_to?.message}
-          {...register("assigned_to")}
-        />
+        managersQuery.isLoading ? (
+          <LoadingState
+            label="Loading assigned managers"
+            message="Finding Property Managers assigned to this property..."
+          />
+        ) : managersQuery.isError ? (
+          <ErrorState
+            title="Unable to load assigned managers"
+            description={getMaintenanceErrorMessage(managersQuery.error)}
+            onRetry={() => void managersQuery.refetch()}
+          />
+        ) : managersQuery.data?.length ? (
+          <EntitySelector
+            label="Property manager"
+            placeholder="Select an assigned manager"
+            required
+            options={managersQuery.data.map((manager) => ({
+              value: manager.id,
+              label:
+                manager.full_name === manager.email
+                  ? manager.email
+                  : `${manager.full_name} · ${manager.email}`,
+            }))}
+            error={errors.assigned_to?.message}
+            {...register("assigned_to")}
+          />
+        ) : (
+          <EmptyState
+            title="No managers assigned to this property"
+            description="Assign an active Property Manager to this property before assigning its maintenance tickets."
+          />
+        )
       )}
       <NotesField
         label="Assignment notes"
+        helperText="Optional: add access details, priority instructions, or next steps. For example, ask the manager to call the tenant before visiting."
         {...register("notes")}
       />
       {isPropertyManager && (

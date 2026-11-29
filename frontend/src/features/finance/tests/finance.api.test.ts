@@ -13,7 +13,9 @@ import {
   allocatePayment,
   createDeposit,
   fetchPayments,
+  fetchReceipt,
   fetchRentCharges,
+  generateRentCharges,
   issueRentChargeInvoice,
 } from "../api/finance.api";
 
@@ -140,5 +142,67 @@ describe("Finance API", () => {
       rent_charge: charge.id,
       invoice_number: "INV-C5513A82C7B341BD",
     });
+  });
+
+  it("parses created versus already-generated charge results", async () => {
+    post.mockResolvedValue({
+      data: [{ ...charge, generation_action: "ALREADY_GENERATED" }],
+    });
+
+    await expect(
+      generateRentCharges({ billing_month: 11, billing_year: 2026 }),
+    ).resolves.toMatchObject([
+      { id: charge.id, generation_action: "ALREADY_GENERATED" },
+    ]);
+  });
+
+  it("parses complete receipt and allocation details", async () => {
+    get.mockResolvedValue({
+      data: {
+        id: "c5513a82-c7b3-41bd-bdae-9e7a70c6e8ac",
+        payment: payment.id,
+        payment_reference_number: "CASH-001",
+        tenant_name: "Amina Tenant",
+        payment_amount: "150.00",
+        payment_date: "2026-11-26",
+        payment_method: "CASH",
+        payment_status: "COMPLETED",
+        receipt_number: "RCP-20261126-AB12CD34EF56",
+        generated_at: "2026-11-26T10:00:00Z",
+        created_at: "2026-11-26T10:00:00Z",
+        updated_at: "2026-11-26T10:00:00Z",
+        payment_details: {
+          tenant_name: "Amina Tenant",
+          tenant_email: "amina@example.com",
+          tenant_phone: "+252 61 0000000",
+          amount: "150.00",
+          payment_date: "2026-11-26",
+          reference_number: "CASH-001",
+          payment_method: "CASH",
+          notes: "",
+          status: "COMPLETED",
+          allocations: [
+            {
+              property_name: "Harbor Homes",
+              unit_number: "A-01",
+              billing_period: "11/2026",
+              charge_due_date: "2026-11-26",
+              charge_amount: "250.00",
+              amount_allocated: "150.00",
+              current_balance: "100.00",
+              charge_status: "PARTIALLY_PAID",
+            },
+          ],
+        },
+      },
+    });
+
+    await expect(fetchReceipt(payment.id)).resolves.toMatchObject({
+      payment_details: {
+        tenant_name: "Amina Tenant",
+        allocations: [{ current_balance: "100.00" }],
+      },
+    });
+    expect(get).toHaveBeenCalledWith(`receipts/${payment.id}/`);
   });
 });

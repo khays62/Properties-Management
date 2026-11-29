@@ -3,9 +3,6 @@ from uuid import UUID
 from django.db.models import Q, QuerySet
 
 from apps.accounts.models import User
-from common.constants import UserRole
-from common.permissions import has_role
-
 from ..models import Receipt
 from .finance_access_selector import FinanceAccessSelector, tenant_name_search
 
@@ -17,9 +14,10 @@ class ReceiptSelector:
             "payment",
             "payment__tenant",
             "payment__tenant__user",
+        ).prefetch_related(
+            "payment__allocations__rent_charge__lease__unit__property",
+            "payment__allocations__rent_charge__lease__tenant__user",
         )
-        if has_role(user, (UserRole.ACCOUNTANT,)):
-            return queryset
         return queryset.filter(
             payment__tenant__in=FinanceAccessSelector.get_accessible_tenants(
                 user=user

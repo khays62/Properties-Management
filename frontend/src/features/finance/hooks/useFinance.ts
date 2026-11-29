@@ -11,6 +11,7 @@ import type {
   DepositRefundInput,
   FinanceListParams,
   PaymentCreateInput,
+  PaymentCreateAndAllocateInput,
   PaymentQueryParams,
   ReceiptQueryParams,
   RentChargeGenerateInput,
@@ -20,6 +21,7 @@ import type {
 } from "../types/finance";
 import {
   allocatePayment,
+  createAndAllocatePayment,
   createDeposit,
   createPayment,
   createRentSchedule,
@@ -269,6 +271,21 @@ export function useCreatePayment() {
   return useMutation({
     mutationFn: (values: PaymentCreateInput) => createPayment(values),
     onSuccess: () => invalidate(client, [financeQueryKeys.payments]),
+  });
+}
+
+export function useCreateAndAllocatePayment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (values: PaymentCreateAndAllocateInput) =>
+      createAndAllocatePayment(values),
+    onSuccess: (payment) =>
+      invalidate(client, [
+        financeQueryKeys.payments,
+        financeQueryKeys.payment(payment.id),
+        financeQueryKeys.charges,
+        financeQueryKeys.receipts,
+      ]),
   });
 }
 

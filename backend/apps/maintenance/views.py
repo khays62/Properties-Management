@@ -23,6 +23,7 @@ from .serializers import (
     MaintenanceActivitySerializer,
     MaintenanceAssignmentSerializer,
     MaintenanceAttachmentSerializer,
+    MaintenanceManagerOptionSerializer,
     MaintenanceResolveSerializer,
     MaintenanceTicketDetailSerializer,
     MaintenanceTicketSerializer,
@@ -43,7 +44,7 @@ class MaintenanceTicketViewSet(
 
     def get_permissions(self):
         permissions = super().get_permissions()
-        if self.action == "assign":
+        if self.action in {"assign", "manager_options"}:
             permissions.append(CanManageMaintenanceAssignments())
         return permissions
 
@@ -93,6 +94,12 @@ class MaintenanceTicketViewSet(
             updated_by=self.request.user,
             **serializer.validated_data,
         )
+
+    @action(detail=True, methods=["get"], url_path="manager-options")
+    def manager_options(self, request: Request, pk: str | None = None) -> Response:
+        ticket = self.get_object()
+        managers = MaintenanceSelector.get_assignable_managers(ticket=ticket)
+        return Response(MaintenanceManagerOptionSerializer(managers, many=True).data)
 
     @action(detail=True, methods=["post"], url_path="assign")
     def assign(self, request: Request, pk: str | None = None) -> Response:

@@ -100,7 +100,13 @@ class Deposit(BaseModel):
                 errors["payment_method"] = "A payment method is required."
 
         if self.required_amount is not None and self.paid_amount is not None:
-            if self.status == DepositStatus.PENDING and self.paid_amount != 0:
+            if self.status == DepositStatus.NOT_REQUIRED and (
+                self.required_amount != 0 or self.paid_amount != 0
+            ):
+                errors["status"] = (
+                    "Not-required deposits must have zero required and paid amounts."
+                )
+            elif self.status == DepositStatus.PENDING and self.paid_amount != 0:
                 errors["status"] = "Pending deposits cannot have a paid amount."
             elif self.status == DepositStatus.PARTIALLY_PAID and not (
                 0 < self.paid_amount < self.required_amount

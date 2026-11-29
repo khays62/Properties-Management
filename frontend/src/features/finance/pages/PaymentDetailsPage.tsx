@@ -105,7 +105,7 @@ export function PaymentDetailsPage() {
       {breadcrumbs}
       <PageHeader
         title={payment.reference_number}
-        subtitle="Payment information and rent-charge allocations."
+        subtitle="Completed confirms this payment was recorded. Check the linked rent charge to see whether its full balance is paid."
         actions={
           canManage ? (
             <PaymentActionsMenu

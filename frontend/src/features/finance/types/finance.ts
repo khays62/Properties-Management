@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const DEPOSIT_STATUSES = [
+  "NOT_REQUIRED",
   "PENDING",
   "PARTIALLY_PAID",
   "PAID",
@@ -15,6 +16,11 @@ export const RENT_CHARGE_STATUSES = [
   "PAID",
   "OVERDUE",
   "CANCELLED",
+] as const;
+
+export const RENT_CHARGE_GENERATION_ACTIONS = [
+  "CREATED",
+  "ALREADY_GENERATED",
 ] as const;
 
 export const RENT_FREQUENCIES = ["MONTHLY"] as const;
@@ -34,7 +40,23 @@ export const PAYMENT_METHODS = [
 ] as const;
 
 const uuidSchema = z.string().uuid();
-const amountSchema = z.union([z.string(), z.number()]);
+const amountSchema = z.union([
+  z.string().regex(/^\d+(?:\.\d{1,2})?$/),
+  z.number().finite().nonnegative(),
+]);
+
+export const financeLeaseOptionSchema = z.object({
+  id: uuidSchema,
+  tenant: uuidSchema,
+  tenant_name: z.string().optional(),
+  tenant_email: z.string().email().optional(),
+  lease_label: z.string().optional(),
+  unit_number: z.string().optional(),
+  property_name: z.string().optional(),
+  deposit_amount: amountSchema,
+  payment_due_day: z.number().int().min(1).max(31),
+  status: z.string(),
+});
 
 export const depositSchema = z.object({
   id: uuidSchema,
@@ -63,6 +85,7 @@ export const rentChargeSchema = z.object({
   balance: amountSchema,
   due_date: z.string(),
   status: z.enum(RENT_CHARGE_STATUSES),
+  generation_action: z.enum(RENT_CHARGE_GENERATION_ACTIONS).optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -109,10 +132,42 @@ export const receiptSchema = z.object({
   payment: uuidSchema,
   payment_reference_number: z.string().optional(),
   tenant_name: z.string().optional(),
+  payment_amount: amountSchema,
+  payment_date: z.string(),
+  payment_method: z.enum(PAYMENT_METHODS),
+  payment_status: z.enum(PAYMENT_STATUSES),
   receipt_number: z.string(),
   generated_at: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
+});
+
+export const receiptAllocationDetailSchema = z.object({
+  property_name: z.string(),
+  unit_number: z.string(),
+  billing_period: z.string(),
+  charge_due_date: z.string(),
+  charge_amount: amountSchema,
+  amount_allocated: amountSchema,
+  current_balance: amountSchema,
+  charge_status: z.enum(RENT_CHARGE_STATUSES),
+});
+
+export const receiptPaymentDetailsSchema = z.object({
+  tenant_name: z.string(),
+  tenant_email: z.string().email(),
+  tenant_phone: z.string(),
+  amount: amountSchema,
+  payment_date: z.string(),
+  reference_number: z.string(),
+  payment_method: z.enum(PAYMENT_METHODS),
+  notes: z.string(),
+  status: z.enum(PAYMENT_STATUSES),
+  allocations: z.array(receiptAllocationDetailSchema),
+});
+
+export const receiptDetailsSchema = receiptSchema.extend({
+  payment_details: receiptPaymentDetailsSchema,
 });
 
 export const issuedInvoiceSchema = z.object({
@@ -123,7 +178,10 @@ export const issuedInvoiceSchema = z.object({
 });
 
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
+export type FinanceLeaseOption = z.infer<typeof financeLeaseOptionSchema>;
 export type RentChargeStatus = (typeof RENT_CHARGE_STATUSES)[number];
+export type RentChargeGenerationAction =
+  (typeof RENT_CHARGE_GENERATION_ACTIONS)[number];
 export type RentFrequency = (typeof RENT_FREQUENCIES)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -134,6 +192,7 @@ export type PaymentAllocation = z.infer<typeof paymentAllocationSchema>;
 export type Payment = z.infer<typeof paymentSchema>;
 export type PaymentDetails = z.infer<typeof paymentDetailsSchema>;
 export type Receipt = z.infer<typeof receiptSchema>;
+export type ReceiptDetails = z.infer<typeof receiptDetailsSchema>;
 export type IssuedInvoice = z.infer<typeof issuedInvoiceSchema>;
 
 export interface FinanceCollection<T> {
@@ -210,5 +269,9 @@ export interface PaymentAllocationInput {
 }
 
 export interface AllocatePaymentInput {
+  allocations: PaymentAllocationInput[];
+}
+
+export interface PaymentCreateAndAllocateInput extends PaymentCreateInput {
   allocations: PaymentAllocationInput[];
 }

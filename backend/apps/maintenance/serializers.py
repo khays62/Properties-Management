@@ -138,6 +138,19 @@ class MaintenanceAssignmentSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
 
 
+class MaintenanceManagerOptionSerializer(serializers.ModelSerializer):
+    full_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ("id", "first_name", "last_name", "email", "full_name")
+        read_only_fields = fields
+
+    @staticmethod
+    def get_full_name(user: User) -> str:
+        return user_display_name(user)
+
+
 class MaintenanceTransitionSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
 

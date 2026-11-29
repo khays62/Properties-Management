@@ -4,9 +4,6 @@ from django.db.models import Q, QuerySet
 
 from apps.accounts.models import User
 from apps.leases.models import Lease
-from common.constants import UserRole
-from common.permissions import has_role
-
 from ..models import Payment
 from .finance_access_selector import FinanceAccessSelector, tenant_name_search
 
@@ -24,8 +21,6 @@ class PaymentSelector:
             "allocations__rent_charge__lease__tenant__user",
             "allocations__rent_charge__lease__unit__property",
         )
-        if has_role(user, (UserRole.ACCOUNTANT,)):
-            return queryset
         return queryset.filter(
             tenant__in=FinanceAccessSelector.get_accessible_tenants(user=user)
         )

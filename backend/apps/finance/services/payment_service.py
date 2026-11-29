@@ -89,6 +89,36 @@ class PaymentService:
         return payment
 
     @staticmethod
+    def create_and_allocate_payment(
+        *,
+        created_by: User,
+        tenant: Tenant,
+        amount: Decimal,
+        payment_date,
+        reference_number: str,
+        payment_method: str,
+        notes: str = "",
+        allocations: list[dict],
+        audit_context: AuditContext | None = None,
+    ) -> Payment:
+        with transaction.atomic():
+            payment = PaymentService.create_payment(
+                created_by=created_by,
+                tenant=tenant,
+                amount=amount,
+                payment_date=payment_date,
+                reference_number=reference_number,
+                payment_method=payment_method,
+                notes=notes,
+                audit_context=audit_context,
+            )
+            return PaymentService.allocate_payment(
+                payment,
+                allocations=allocations,
+                allocated_by=created_by,
+            )
+
+    @staticmethod
     def allocate_payment(
         payment: Payment,
         *,

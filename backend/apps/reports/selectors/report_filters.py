@@ -7,6 +7,7 @@ from django.utils.dateparse import parse_date
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
+from apps.finance.selectors.finance_access_selector import FinanceAccessSelector
 from apps.leases.models import Lease
 from apps.properties.models import Property
 from apps.properties.selectors.property_selector import PropertySelector
@@ -65,7 +66,7 @@ class ReportScope:
     @staticmethod
     def get_properties(*, user: User, filters: ReportFilters) -> QuerySet[Property]:
         if has_role(user, (UserRole.ACCOUNTANT,)):
-            queryset = Property.objects.all()
+            queryset = FinanceAccessSelector.get_accessible_properties(user=user)
         elif has_role(user, (UserRole.OWNER, UserRole.PROPERTY_MANAGER)):
             queryset = PropertySelector.get_queryset(user)
         else:

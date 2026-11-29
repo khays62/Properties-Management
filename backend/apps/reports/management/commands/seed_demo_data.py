@@ -8,7 +8,7 @@ from django.core.management.utils import get_random_secret_key
 from django.test import override_settings
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import TeamMembership, User
 from apps.accounts.services.property_assignment_service import (
     PropertyAssignmentService,
 )
@@ -96,11 +96,15 @@ class Command(BaseCommand):
             "Manager",
             UserRole.PROPERTY_MANAGER,
         )
-        self.ensure_user(
+        accountant = self.ensure_user(
             "demo.accountant@omniproperties.local",
             "Idris",
             "Accountant",
             UserRole.ACCOUNTANT,
+        )
+        TeamMembership.objects.get_or_create(
+            owner=owner,
+            user=accountant,
         )
 
         property_specs = (

@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.accounts.models import User
+from apps.accounts.models import PropertyAssignment, User
 from apps.audit.services.audit_log_service import AuditContext, AuditLogService
 from apps.leases.models import Lease, Tenant
 from apps.notifications.services.notification_service import NotificationService
@@ -113,7 +113,47 @@ class MaintenanceService:
                 performed_by=created_by,
                 notes="Maintenance ticket created.",
             )
+            MaintenanceService._notify_ticket_created(
+                ticket=ticket,
+                created_by=created_by,
+            )
         return ticket
+
+    @staticmethod
+    def _notify_ticket_created(
+        *,
+        ticket: MaintenanceTicket,
+        created_by: User,
+    ) -> None:
+        property_obj = ticket.unit.property
+        managers = User.objects.filter(
+            role=UserRole.PROPERTY_MANAGER,
+            is_active=True,
+            property_assignments__in=PropertyAssignment.objects.filter(
+                property_id=property_obj.pk,
+                is_active=True,
+                suspended_by_membership=False,
+            ),
+            team_memberships__owner_id=property_obj.owner_id,
+            team_memberships__is_active=True,
+        ).distinct()
+        recipients = {property_obj.owner, ticket.tenant.user}
+        recipients.update(managers)
+        actor_name = (
+            f"{created_by.first_name} {created_by.last_name}".strip()
+            or created_by.email
+        )
+        message = (
+            f"'{ticket.title}' was created for Unit {ticket.unit.unit_number} "
+            f"at {property_obj.name} by {actor_name}."
+        )
+        for recipient in recipients:
+            NotificationService.create_notification(
+                user=recipient,
+                title="New maintenance request",
+                message=message,
+                type=NotificationType.MAINTENANCE,
+            )
 
     @staticmethod
     def update_ticket(

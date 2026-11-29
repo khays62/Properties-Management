@@ -77,4 +77,9 @@ export async function transitionListing(
   return listingSchema.parse(response.data);
 }
 
+export async function relistListing(id: string): Promise<Listing> {
+  const response = await api.post<unknown>(`listings/${id}/relist/`, {});
+  return listingSchema.parse(response.data);
+}
+
 export { getApiErrorMessage as getListingErrorMessage };

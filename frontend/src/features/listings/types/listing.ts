@@ -15,6 +15,14 @@ export const listingSchema = z
     id: z.string().uuid(),
     unit: z.string().uuid(),
     unit_number: z.string().optional(),
+    unit_status: z.enum([
+      "AVAILABLE",
+      "LISTED",
+      "RESERVED",
+      "OCCUPIED",
+      "MAINTENANCE",
+      "INACTIVE",
+    ]),
     property_name: z.string().optional(),
     title: z.string(),
     description: z.string(),
@@ -71,4 +79,9 @@ export type Listing = z.infer<typeof listingSchema>;
 export type ListingDetails = z.infer<typeof listingDetailsSchema>;
 export type ListingImage = z.infer<typeof listingImageSchema>;
 export type ListingStatus = (typeof LISTING_STATUSES)[number];
-export type ListingTransitionAction = "publish" | "pause" | "close";
+export type ListingAction =
+  | "publish"
+  | "pause"
+  | "close"
+  | "relist";
+export type ListingTransitionAction = Exclude<ListingAction, "relist">;

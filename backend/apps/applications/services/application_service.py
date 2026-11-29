@@ -58,6 +58,13 @@ class ApplicationService:
                     raise ConflictErrorResponse(
                         "Applications can only be submitted for published listings."
                     )
+                if (
+                    locked_listing.expires_at is not None
+                    and locked_listing.expires_at <= timezone.now()
+                ):
+                    raise ConflictErrorResponse(
+                        "This listing has expired and cannot accept applications."
+                    )
                 if move_in_date < timezone.localdate():
                     raise ValidationError(
                         {"move_in_date": "Move-in date must be today or in the future."}

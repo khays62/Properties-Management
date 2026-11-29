@@ -13,6 +13,7 @@ vi.mock("../../../services/api", () => ({
 import {
   createListing,
   fetchListings,
+  relistListing,
   transitionListing,
   updateListing,
 } from "./listings.api";
@@ -21,6 +22,7 @@ import type { ListingInput, ListingUpdateInput } from "../types/listing";
 const listing = {
   id: "c5513a82-c7b3-41bd-bdae-9e7a70c6e8ac",
   unit: "6de0f86d-23a9-4ad3-98d7-c1f29c9ea42b",
+  unit_status: "AVAILABLE",
   title: "Bright two-bedroom apartment",
   description: "Close to local services.",
   rent_amount: "725.00",
@@ -115,6 +117,20 @@ describe("listings API", () => {
     ).resolves.toMatchObject({ status: "PUBLISHED" });
     expect(post).toHaveBeenCalledWith(
       `listings/${listing.id}/publish/`,
+      {},
+    );
+  });
+
+  it("uses the backend relist endpoint", async () => {
+    post.mockResolvedValue({
+      data: { ...listing, id: "2993bcd2-9450-42aa-9c5e-e4b859dc30a8" },
+    });
+
+    await expect(relistListing(listing.id)).resolves.toMatchObject({
+      status: "DRAFT",
+    });
+    expect(post).toHaveBeenCalledWith(
+      `listings/${listing.id}/relist/`,
       {},
     );
   });

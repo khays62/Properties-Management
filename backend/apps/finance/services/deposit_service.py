@@ -51,7 +51,7 @@ class DepositService:
                     required_amount=required_amount,
                     paid_amount=Decimal("0.00"),
                     status=(
-                        DepositStatus.PAID
+                        DepositStatus.NOT_REQUIRED
                         if required_amount == 0
                         else DepositStatus.PENDING
                     ),

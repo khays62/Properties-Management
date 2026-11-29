@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from common.constants import PaymentStatus
@@ -23,7 +24,10 @@ class ReceiptService:
             receipt, _ = Receipt.objects.get_or_create(
                 payment=locked_payment,
                 defaults={
-                    "receipt_number": f"RCP-{uuid4().hex.upper()}",
+                    "receipt_number": (
+                        f"RCP-{timezone.localdate():%Y%m%d}-"
+                        f"{uuid4().hex[:12].upper()}"
+                    ),
                 },
             )
         return receipt

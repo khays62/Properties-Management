@@ -1,0 +1,54 @@
+@page receipt-page {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+.receipt-print-area {
+  page: receipt-page;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .receipt-print-area,
+  .receipt-print-area * {
+    visibility: visible !important;
+  }
+
+  .receipt-print-area {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    color: #111 !important;
+    background: #fff !important;
+  }
+
+  .receipt-print-area a {
+    color: #111 !important;
+    text-decoration: none !important;
+  }
+
+  .receipt-print-area .receipt-charge-table-scroll {
+    overflow: visible !important;
+  }
+
+  .receipt-print-area .receipt-charge-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    font-size: 8pt;
+  }
+
+  .receipt-print-area .receipt-charge-table th,
+  .receipt-print-area .receipt-charge-table td {
+    padding: 4px !important;
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+  }
+
+  .receipt-print-hide {
+    display: none !important;
+  }
+}

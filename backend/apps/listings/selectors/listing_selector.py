@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from django.db.models import Q, QuerySet
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import ValidationError
 
@@ -19,7 +20,7 @@ class ListingSelector:
             return queryset.filter(
                 status=ListingStatus.PUBLISHED,
                 unit__property__status=PropertyStatus.ACTIVE,
-            )
+            ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
         if user is None:
             return queryset.none()
         return (

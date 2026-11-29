@@ -1,10 +1,13 @@
+from datetime import timedelta
 from decimal import Decimal
 
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
+from apps.applications.models import Applicant, RentalApplication
 from apps.audit.models import AuditLog
 from apps.properties.models import Property, Unit
 from common.constants import (
@@ -160,6 +163,109 @@ class ListingApiTests(APITestCase):
             ).exists()
         )
 
+    def test_expire_due_listings_marks_expired_and_releases_listed_unit(self):
+        listing = self.create_listing()
+        ListingService.publish_listing(listing)
+        now = timezone.now()
+        listing.expires_at = now - timedelta(seconds=1)
+        listing.save(update_fields=["expires_at", "updated_at"])
+
+        expired = ListingService.expire_due_listings(now=now)
+
+        listing.refresh_from_db()
+        self.unit.refresh_from_db()
+        self.assertEqual([item.pk for item in expired], [listing.pk])
+        self.assertEqual(listing.status, ListingStatus.EXPIRED)
+        self.assertEqual(self.unit.status, UnitStatus.AVAILABLE)
+        self.assertEqual(ListingService.expire_due_listings(now=now), [])
+
+    def test_expiring_listing_never_changes_an_occupied_unit(self):
+        listing = self.create_listing()
+        ListingService.publish_listing(listing)
+        now = timezone.now()
+        listing.expires_at = now - timedelta(seconds=1)
+        listing.save(update_fields=["expires_at", "updated_at"])
+        self.unit.status = UnitStatus.OCCUPIED
+        self.unit.save(update_fields=["status", "updated_at"])
+
+        ListingService.expire_due_listings(now=now)
+
+        listing.refresh_from_db()
+        self.unit.refresh_from_db()
+        self.assertEqual(listing.status, ListingStatus.EXPIRED)
+        self.assertEqual(self.unit.status, UnitStatus.OCCUPIED)
+
+    def test_due_listing_with_an_open_application_stays_listed_for_review(self):
+        listing = self.create_listing()
+        ListingService.publish_listing(listing)
+        applicant = Applicant.objects.create(
+            first_name="Amina",
+            last_name="Applicant",
+            email="listing-expiry-applicant@example.com",
+            phone="+252610000000",
+            employment_status="EMPLOYED",
+            employer_name="Example",
+            monthly_income=Decimal("1000.00"),
+            current_address="Mogadishu",
+        )
+        RentalApplication.objects.create(
+            listing=listing,
+            applicant=applicant,
+            move_in_date=timezone.localdate(),
+        )
+        now = timezone.now()
+        listing.expires_at = now - timedelta(seconds=1)
+        listing.save(update_fields=["expires_at", "updated_at"])
+
+        expired = ListingService.expire_due_listings(now=now)
+
+        listing.refresh_from_db()
+        self.unit.refresh_from_db()
+        self.assertEqual(expired, [])
+        self.assertEqual(listing.status, ListingStatus.PUBLISHED)
+        self.assertEqual(self.unit.status, UnitStatus.LISTED)
+
+    def test_relist_creates_a_new_draft_for_the_same_available_unit(self):
+        old_listing = self.create_listing()
+        ListingService.publish_listing(old_listing)
+        ListingService.close_listing(old_listing)
+        self.unit.rent_amount = Decimal("800.00")
+        self.unit.deposit_amount = Decimal("600.00")
+        self.unit.save(update_fields=["rent_amount", "deposit_amount", "updated_at"])
+
+        response = self.client.post(
+            reverse("listings:listing-relist", kwargs={"pk": old_listing.pk}),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        old_listing.refresh_from_db()
+        draft = ListingService.relist_listing(
+            old_listing,
+            created_by=self.owner,
+        )
+        self.unit.refresh_from_db()
+        self.assertNotEqual(draft.pk, old_listing.pk)
+        self.assertEqual(draft.status, ListingStatus.DRAFT)
+        self.assertEqual(draft.unit_id, self.unit.pk)
+        self.assertEqual(draft.rent_amount, self.unit.rent_amount)
+        self.assertEqual(draft.deposit_amount, self.unit.deposit_amount)
+        self.assertIsNone(draft.expires_at)
+        self.assertEqual(old_listing.status, ListingStatus.CLOSED)
+        self.assertEqual(self.unit.status, UnitStatus.AVAILABLE)
+        self.assertEqual(response.data["id"], str(draft.pk))
+
+    def test_relist_does_not_allow_a_unit_that_is_not_available(self):
+        listing = self.create_listing()
+        ListingService.publish_listing(listing)
+        ListingService.close_listing(listing)
+        self.unit.status = UnitStatus.OCCUPIED
+        self.unit.save(update_fields=["status", "updated_at"])
+
+        with self.assertRaises(ConflictErrorResponse):
+            ListingService.relist_listing(listing, created_by=self.owner)
+
     def test_unit_cannot_have_multiple_active_listings(self):
         first_listing = self.create_listing(title="First")
         second_listing = self.create_listing(title="Second")
@@ -202,6 +308,18 @@ class ListingApiTests(APITestCase):
                 "unit",
             },
         )
+
+    def test_public_endpoint_hides_listing_after_its_expiration_time(self):
+        listing = self.create_listing(title="Expired listing")
+        ListingService.publish_listing(listing)
+        listing.expires_at = timezone.now() - timedelta(seconds=1)
+        listing.save(update_fields=["expires_at", "updated_at"])
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(reverse("listings:listing-public"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"], [])
 
     def test_public_detail_returns_only_marketplace_fields(self):
         listing = self.create_listing(title="Public listing")
@@ -270,3 +388,19 @@ class ListingApiTests(APITestCase):
             inactive_property_response.status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+    def test_public_detail_hides_listing_after_its_expiration_time(self):
+        listing = self.create_listing(title="Expired detail")
+        ListingService.publish_listing(listing)
+        listing.expires_at = timezone.now() - timedelta(seconds=1)
+        listing.save(update_fields=["expires_at", "updated_at"])
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(
+            reverse(
+                "listings:listing-public-detail",
+                kwargs={"listing_id": listing.pk},
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

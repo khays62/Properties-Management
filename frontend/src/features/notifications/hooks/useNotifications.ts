@@ -45,6 +45,7 @@ export function useUnreadNotificationCount() {
     queryFn: () =>
       fetchNotifications({ is_read: false, page: 1, page_size: 1 }),
     select: (notifications) => notifications.count,
+    refetchInterval: 30_000,
   });
 }
 

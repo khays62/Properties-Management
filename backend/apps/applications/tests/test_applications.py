@@ -177,6 +177,19 @@ class ApplicationsApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(RentalApplication.objects.exists())
 
+    def test_application_submission_rejects_an_expired_listing(self):
+        self.listing.expires_at = timezone.now() - timedelta(seconds=1)
+        self.listing.save(update_fields=["expires_at", "updated_at"])
+
+        response = self.client.post(
+            reverse("applications:application-list"),
+            self.application_payload(),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(RentalApplication.objects.exists())
+
     def test_public_email_verification_code_can_be_verified_once(self):
         send_response = self.client.post(
             reverse("applications:email-verification-send"),

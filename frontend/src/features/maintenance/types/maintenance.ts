@@ -81,6 +81,14 @@ export const maintenanceTicketDetailsSchema = maintenanceTicketSchema.extend({
   activities: z.array(maintenanceActivitySchema),
 });
 
+export const maintenanceManagerOptionSchema = z.object({
+  id: uuidSchema,
+  first_name: z.string(),
+  last_name: z.string(),
+  email: z.string().email(),
+  full_name: z.string(),
+});
+
 export const maintenanceTenantSchema = z.object({
   id: uuidSchema,
   user: uuidSchema,
@@ -149,6 +157,9 @@ export type MaintenanceActivityAction =
 export type MaintenanceTicket = z.infer<typeof maintenanceTicketSchema>;
 export type MaintenanceTicketDetails = z.infer<
   typeof maintenanceTicketDetailsSchema
+>;
+export type MaintenanceManagerOption = z.infer<
+  typeof maintenanceManagerOptionSchema
 >;
 export type MaintenanceActivity = z.infer<typeof maintenanceActivitySchema>;
 export type MaintenanceAttachment = z.infer<

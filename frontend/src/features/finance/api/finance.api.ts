@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { fetchLeases } from "../../leases/api/leases.api";
-import type { LeaseDetails } from "../../leases/types/lease";
 import {
   depositSchema,
+  financeLeaseOptionSchema,
   issuedInvoiceSchema,
   paymentDetailsSchema,
   paymentSchema,
+  receiptDetailsSchema,
   receiptSchema,
   rentChargeSchema,
   rentScheduleSchema,
@@ -15,14 +15,17 @@ import {
   type DepositCreateInput,
   type DepositPaymentInput,
   type DepositRefundInput,
+  type FinanceLeaseOption,
   type FinanceCollection,
   type FinanceListParams,
   type IssuedInvoice,
   type Payment,
+  type PaymentCreateAndAllocateInput,
   type PaymentCreateInput,
   type PaymentDetails,
   type PaymentQueryParams,
   type Receipt,
+  type ReceiptDetails,
   type ReceiptQueryParams,
   type RentCharge,
   type RentChargeGenerateInput,
@@ -225,6 +228,16 @@ export async function createPayment(
   return paymentSchema.parse(response.data);
 }
 
+export async function createAndAllocatePayment(
+  values: PaymentCreateAndAllocateInput,
+): Promise<PaymentDetails> {
+  const response = await api.post<unknown>(
+    "payments/record-and-allocate/",
+    values,
+  );
+  return paymentDetailsSchema.parse(response.data);
+}
+
 export async function allocatePayment(
   id: string,
   values: AllocatePaymentInput,
@@ -248,17 +261,21 @@ export async function fetchReceipts(
   return parseCollection(response.data, receiptSchema);
 }
 
-export async function fetchReceipt(id: string): Promise<Receipt> {
+export async function fetchReceipt(id: string): Promise<ReceiptDetails> {
   const response = await api.get<unknown>(`receipts/${id}/`);
-  return receiptSchema.parse(response.data);
+  return receiptDetailsSchema.parse(response.data);
 }
 
-export async function fetchAllLeaseOptions() {
-  const results: LeaseDetails[] = [];
+export async function fetchAllLeaseOptions(): Promise<FinanceLeaseOption[]> {
+  const results: FinanceLeaseOption[] = [];
   let page = 1;
   let count = Number.POSITIVE_INFINITY;
   while (results.length < count) {
-    const collection = await fetchLeases({ page });
+    const collection = await fetchCollection(
+      "lease-options/",
+      { page },
+      financeLeaseOptionSchema,
+    );
     results.push(...collection.results);
     count = collection.count;
     if (collection.results.length === 0) break;

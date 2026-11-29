@@ -12,6 +12,7 @@ import {
   createListing,
   fetchListing,
   fetchListings,
+  relistListing,
   transitionListing,
   updateListing,
 } from "../api/listings.api";
@@ -125,6 +126,14 @@ export function useListingTransition() {
       id: string;
       action: ListingTransitionAction;
     }) => transitionListing(id, action),
+    onSuccess: () => invalidateListingData(queryClient),
+  });
+}
+
+export function useRelistListing() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => relistListing(id),
     onSuccess: () => invalidateListingData(queryClient),
   });
 }

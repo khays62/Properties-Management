@@ -59,8 +59,11 @@ export function DepositListPage() {
     user?.role === "OWNER" ||
     user?.role === "PROPERTY_MANAGER" ||
     user?.role === "ACCOUNTANT";
-  const canSelectLease =
-    user?.role === "OWNER" || user?.role === "PROPERTY_MANAGER";
+  const canSelectLease = [
+    "OWNER",
+    "PROPERTY_MANAGER",
+    "ACCOUNTANT",
+  ].includes(user?.role ?? "");
   const search = searchParams.get("search") ?? "";
   const [searchValue, setSearchValue] = useState(search);
   const rawStatus = searchParams.get("status") ?? "";

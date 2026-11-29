@@ -10,6 +10,7 @@ import {
   type FilterDefinition,
 } from "../../../components/data";
 import { ErrorState } from "../../../components/feedback/ErrorState";
+import { StatusBadge } from "../../../components/ui/StatusBadge";
 import { useAuth } from "../../../hooks/useAuth";
 import { getFinanceErrorMessage } from "../api/finance.api";
 import { FinanceNavigation } from "../components/FinanceNavigation";
@@ -88,6 +89,12 @@ export function ReceiptListPage() {
         ),
       },
       {
+        id: "tenant_name",
+        header: "Tenant",
+        sortValue: (receipt) => receipt.tenant_name ?? "",
+        render: (receipt) => receipt.tenant_name ?? "Tenant details unavailable",
+      },
+      {
         id: "payment",
         header: "Payment",
         sortValue: (receipt) => receipt.payment_reference_number ?? "",
@@ -99,6 +106,28 @@ export function ReceiptListPage() {
             {receipt.payment_reference_number ?? "Payment details unavailable"}
           </Link>
         ),
+      },
+      {
+        id: "payment_amount",
+        header: "Amount",
+        sortValue: (receipt) => Number(receipt.payment_amount),
+        render: (receipt) => String(receipt.payment_amount),
+      },
+      {
+        id: "payment_method",
+        header: "Method",
+        sortValue: (receipt) => receipt.payment_method,
+        render: (receipt) =>
+          receipt.payment_method
+            .replace(/_/g, " ")
+            .toLowerCase()
+            .replace(/\b\w/g, (letter) => letter.toUpperCase()),
+      },
+      {
+        id: "payment_status",
+        header: "Payment status",
+        sortValue: (receipt) => receipt.payment_status,
+        render: (receipt) => <StatusBadge status={receipt.payment_status} />,
       },
       {
         id: "generated_at",

@@ -4,7 +4,7 @@ import axios, {
 } from "axios";
 
 import type { RefreshResponse } from "../types/auth";
-import { tokenStorage } from "./tokenStorage";
+import { isAccessTokenExpiring, tokenStorage } from "./tokenStorage";
 
 export const AUTH_SESSION_EXPIRED_EVENT = "omniproperties:session-expired";
 
@@ -75,21 +75,28 @@ export function refreshAccessToken(): Promise<string> {
   return refreshPromise;
 }
 
-api.interceptors.request.use((config) => {
-  const accessToken = tokenStorage.getAccessToken();
-  if (accessToken) {
-    config.headers.set("Authorization", `Bearer ${accessToken}`);
-  }
-
-  return config;
-});
-
 function isAuthenticationEndpoint(url?: string): boolean {
   return Boolean(
     url?.includes("auth/login/") ||
       url?.includes("auth/token/refresh/"),
   );
 }
+
+api.interceptors.request.use(async (config) => {
+  let accessToken = tokenStorage.getAccessToken();
+  if (!isAuthenticationEndpoint(config.url) && accessToken) {
+    if (isAccessTokenExpiring(accessToken)) {
+      if (!tokenStorage.getRefreshToken()) {
+        expireSession();
+        throw new Error("No refresh token is available.");
+      }
+      accessToken = await refreshAccessToken();
+    }
+    config.headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  return config;
+});
 
 api.interceptors.response.use(
   (response) => response,

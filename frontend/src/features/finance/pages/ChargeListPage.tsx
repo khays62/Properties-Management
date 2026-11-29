@@ -302,9 +302,33 @@ export function ChargeListPage() {
         isSaving={generateMutation.isPending}
         onClose={() => setGenerateOpen(false)}
         onSave={(values) => generateMutation.mutateAsync(values)}
-        onSaved={() =>
-          toastService.success("Monthly rent charge generation completed.")
-        }
+        onSaved={(charges, values) => {
+          const createdCount = charges.filter(
+            (charge) => charge.generation_action === "CREATED",
+          ).length;
+          const existingCount = charges.filter(
+            (charge) => charge.generation_action === "ALREADY_GENERATED",
+          ).length;
+          const period = `${values.billing_month}/${values.billing_year}`;
+
+          if (createdCount === 0 && existingCount === 0) {
+            toastService.info(
+              `No eligible active rent schedules for ${period}; no charges were created.`,
+            );
+          } else if (createdCount === 0) {
+            toastService.info(
+              `Charges for ${period} were already generated for ${existingCount} lease(s). No duplicates were created.`,
+            );
+          } else if (existingCount === 0) {
+            toastService.success(
+              `${createdCount} new charge(s) added for ${period}.`,
+            );
+          } else {
+            toastService.success(
+              `${createdCount} new charge(s) added for ${period}; ${existingCount} existing charge(s) were left unchanged.`,
+            );
+          }
+        }}
       />
     </div>
   );

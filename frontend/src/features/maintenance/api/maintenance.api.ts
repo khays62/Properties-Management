@@ -11,12 +11,14 @@ import { getApiErrorMessage } from "../../../services/apiError";
 import {
   maintenanceActivitySchema,
   maintenanceAttachmentSchema,
+  maintenanceManagerOptionSchema,
   maintenanceTenantSchema,
   maintenanceTicketDetailsSchema,
   maintenanceTicketSchema,
   type MaintenanceAssignmentInput,
   type MaintenanceCollection,
   type MaintenanceCreateInput,
+  type MaintenanceManagerOption,
   type MaintenanceQueryParams,
   type MaintenanceResolveInput,
   type MaintenanceTenant,
@@ -71,6 +73,15 @@ export async function fetchMaintenanceTicket(
 ): Promise<MaintenanceTicketDetails> {
   const response = await api.get<unknown>(`maintenance-tickets/${id}/`);
   return maintenanceTicketDetailsSchema.parse(response.data);
+}
+
+export async function fetchMaintenanceManagerOptions(
+  ticketId: string,
+): Promise<MaintenanceManagerOption[]> {
+  const response = await api.get<unknown>(
+    `maintenance-tickets/${ticketId}/manager-options/`,
+  );
+  return z.array(maintenanceManagerOptionSchema).parse(response.data);
 }
 
 export async function createMaintenanceTicket(

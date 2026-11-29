@@ -6,7 +6,10 @@ import { z } from "zod";
 import { FormModal } from "../../../components/overlays/FormModal";
 import { Input } from "../../../components/ui/Input";
 import { getFinanceErrorMessage } from "../api/finance.api";
-import type { RentChargeGenerateInput } from "../types/finance";
+import type {
+  RentCharge,
+  RentChargeGenerateInput,
+} from "../types/finance";
 import { getBusinessDate } from "../utils/actions";
 
 const schema = z.object({
@@ -20,8 +23,11 @@ export interface RentChargeGenerateModalProps {
   open: boolean;
   isSaving?: boolean;
   onClose: () => void;
-  onSave: (values: RentChargeGenerateInput) => Promise<unknown>;
-  onSaved?: () => void;
+  onSave: (values: RentChargeGenerateInput) => Promise<RentCharge[]>;
+  onSaved?: (
+    charges: RentCharge[],
+    values: RentChargeGenerateInput,
+  ) => void;
 }
 
 function currentPeriod(): FormValues {
@@ -59,8 +65,8 @@ export function RentChargeGenerateModal({
   const submit = handleSubmit(async (values) => {
     setSubmissionError(null);
     try {
-      await onSave(values);
-      onSaved?.();
+      const charges = await onSave(values);
+      onSaved?.(charges, values);
       close();
     } catch (error) {
       setSubmissionError(getFinanceErrorMessage(error));
@@ -71,7 +77,7 @@ export function RentChargeGenerateModal({
     <FormModal
       open={open}
       title="Generate monthly rent charges"
-      description="The backend creates charges for eligible active schedules and returns existing charges when the billing period was already generated."
+      description="New charges are added for eligible active leases. Charges already created for this billing period are kept unchanged and are not duplicated."
       onClose={close}
       onSubmit={(event) => void submit(event)}
       submitLabel="Generate charges"

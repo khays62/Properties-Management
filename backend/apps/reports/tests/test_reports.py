@@ -89,6 +89,7 @@ class ReportsApiTests(APITestCase):
             manager=self.manager,
         )
         TeamMembership.objects.create(owner=self.owner, user=self.manager)
+        TeamMembership.objects.create(owner=self.owner, user=self.accountant)
 
         self.occupied_unit = self._create_unit(
             self.property,
@@ -438,7 +439,7 @@ class ReportsApiTests(APITestCase):
         self.assertEqual(accountant_response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             accountant_response.data["metrics"]["payments_count"],
-            3,
+            2,
         )
         self.assertEqual(
             accountant_response.data["metrics"]["deposits_count"],
@@ -454,7 +455,25 @@ class ReportsApiTests(APITestCase):
         )
         self.assertEqual(
             self.client.get(reverse("reports:occupancy")).data["total_properties"],
-            2,
+            1,
+        )
+
+        accountant_membership = TeamMembership.objects.get(
+            owner=self.owner,
+            user=self.accountant,
+        )
+        accountant_membership.is_active = False
+        accountant_membership.save(update_fields=["is_active"])
+        revoked_accountant_dashboard = self.client.get(
+            reverse("reports:dashboard")
+        )
+        self.assertEqual(
+            revoked_accountant_dashboard.data["metrics"]["properties_count"],
+            0,
+        )
+        self.assertEqual(
+            revoked_accountant_dashboard.data["metrics"]["payments_count"],
+            0,
         )
 
         self.client.force_authenticate(self.manager)
