@@ -1,83 +1,174 @@
 # 05 - Workflows
 
-## Rental application and screening
+## Contents
 
-1. An applicant submits a rental application for a published listing. Submission is public and includes applicant details, a move-in date, and optional notes.
-2. The API creates the applicant and application together. The move-in date must be today or later. An active application for the same listing and normalized applicant email is rejected.
-3. An owner or assigned property manager moves a submitted application to `UNDER_REVIEW`.
-4. The manager starts screening. The application moves to `SCREENING` and receives one `PENDING` screening.
-5. The manager starts the screening, then records a `PASSED` or `FAILED` result, score, verification flags, and review metadata.
-6. A screening-passed application may be approved. Applications in screening may be rejected with a required rejection reason.
-7. Applications may be withdrawn while `SUBMITTED` or `UNDER_REVIEW`.
+- [Team and portfolio setup](#1-team-and-portfolio-setup)
+- [Unit, listing, and public marketplace](#2-unit-listing-and-public-marketplace)
+- [Application, verification, and screening](#3-application-verification-and-screening)
+- [Lease and tenant lifecycle](#4-lease-and-tenant-lifecycle)
+- [Renewal alerts](#5-renewal-alerts)
+- [Maintenance](#6-maintenance)
+- [Finance](#7-finance)
+- [Notifications, audit, and reports](#8-notifications-audit-and-reports)
 
-Application and screening records are visible only to owners of the related property and property managers with an active assignment. Anonymous applicants can submit applications but cannot access application or screening review data.
+This document describes current service behavior and identifies automation
+that still needs operations support. Services are the source of truth for
+multi-record workflows; API views validate/dispatch requests and frontend
+forms guide user input.
 
-## Lease and tenant lifecycle
+## 1. Team and portfolio setup
 
-1. An owner or assigned property manager creates a draft lease from an approved application with a passed screening. If the applicant does not yet have a tenant profile, the service links an existing account by email or provisions a tenant account and profile.
-2. Newly provisioned tenant accounts have no usable password. A one-time, time-limited password setup link is emailed; no password is emailed or stored in plaintext.
-3. The lease moves from `DRAFT` to `PENDING_APPROVAL`, then `APPROVED`. A lease must have a positive monthly rent, a nonnegative deposit, a due day from 1 to 31, and a start date before its end date.
-4. An approved lease can be activated atomically with the unit changing from `LISTED` to `OCCUPIED` and its published listing changing to `CLOSED`.
-5. Active leases can be renewed. Renewal marks the existing lease `RENEWED` and creates a successor in `PENDING_APPROVAL`, starting the day after the existing end date. Activating a renewal leaves the already occupied unit and closed listing unchanged.
-6. Termination and expiry release the unit to `AVAILABLE` but do not reopen the closed listing. Expiry is allowed only after the lease end date.
-7. Approved, active, and expiring leases block overlapping periods for the same unit. The service validates periods while holding the unit lock; model and serializer validation provide additional checks.
+1. An Owner creates a Property and Units.
+2. The Owner invites Property Managers or Accountants. Accepting an invite
+   creates/activates a team membership.
+3. The Owner assigns a Property Manager to specific properties. An active team
+   membership by itself does not grant the manager property access.
+4. Accountants access finance/report data only for properties belonging to
+   Owners with an active membership for that Accountant.
 
-## Listing expiry and relisting
+## 2. Unit, listing, and public marketplace
 
-1. `available_date` is the earliest move-in date; `expires_at` is the public listing deadline, interpreted in Africa/Mogadishu by the form and stored in UTC.
-2. At the expiration time, public listing and detail endpoints hide the listing and no new application can be submitted. If there are no submitted, under-review, screening, or approved applications, a published or paused listing becomes `EXPIRED` and a unit still marked `LISTED` returns to `AVAILABLE`; an occupied unit is never changed.
-3. If an application was submitted before expiry, the listing stays internally published and the unit stays listed while that application is being reviewed, so the existing application can still proceed to a lease. The listing is expired and the unit released on a later scheduler run after all such applications are rejected or withdrawn.
-4. The `expire_listings` management command performs the status transition. Production must run it at least once per minute; public endpoints and application submission also enforce `expires_at` immediately so scheduler delay cannot leave an expired listing publicly usable.
-5. A closed or expired listing remains as history. `Re-list this unit` creates or opens a new draft for that same available unit, using the unit's current rent and deposit when creating a draft. The owner or assigned manager reviews the draft and publishes it; no duplicate unit is created.
+1. A Unit belongs to a Property and has its own rent, deposit, and availability
+   state. Unit numbering is generated within that Property.
+2. An Owner or assigned Property Manager creates a Listing for an eligible
+   Unit. Rent and deposit values describe the offer and are copied from the
+   Unit by the UI.
+3. Publishing makes the Listing publicly searchable while its Property is
+   active. `available_date` is the earliest move-in date; `expires_at` is the
+   deadline for the public offer.
+4. At/after expiry, public list/detail endpoints hide the Listing and reject
+   new applications immediately. The `expire_listings` command marks an
+   eligible listing `EXPIRED` and returns a still-`LISTED` unit to
+   `AVAILABLE`.
+5. An application submitted before expiry can keep the listing internally
+   available while it is under review/screening/approved. The unit is not
+   released while that application can proceed to a lease.
+6. A closed/expired listing remains history. **Re-list this unit** creates or
+   reopens a draft for the same available Unit; it does not create another
+   Unit. The Owner/Manager reviews and publishes the new listing.
 
-## Renewal alerts
+Listing status: `DRAFT → PUBLISHED ↔ PAUSED`, then `CLOSED` or `EXPIRED` as
+appropriate. Unit state is a separate lifecycle: for example `AVAILABLE →
+LISTED → OCCUPIED`, and the Unit returns to `AVAILABLE` after eligible lease
+termination/expiry.
 
-The renewal service creates idempotent alerts 90, 60, and 30 days before lease expiry. When an active lease enters its 90-day window, it moves to `EXPIRING` and a status-history entry is recorded. The generation service must be called by a scheduled job; no scheduler is configured by this module.
+## 3. Application, verification, and screening
 
-Tenant users can view only their own leases and renewal alerts. Owner and property-manager access is scoped to owned or actively assigned properties.
+1. The anonymous applicant selects a public listing and enters their contact,
+   employment, income, address, move-in date, and optional notes.
+2. The applicant requests a one-time email verification code, then submits
+   the code. Codes are throttled, expire, and are not stored in plaintext.
+   Successful verification returns a short-lived verification token.
+3. The application submit request must include valid verification for the
+   same normalized email. Verification is consumed as part of application
+   creation so it cannot be reused.
+4. The service creates the Applicant and RentalApplication together and
+   notifies the property Owner and active assigned Property Manager(s).
+   Duplicate active applications for the same listing/email are rejected.
+5. An Owner or assigned Manager moves `SUBMITTED → UNDER_REVIEW`, then starts
+   screening. Screening checks can record income, employment, references,
+   score, and notes.
+6. A screening result is `PASSED`, `FAILED`, or `NEEDS_REVIEW`. Approval
+   requires a passed screening. An application can be rejected with a reason,
+   or the applicant can withdraw while the application is still eligible.
+7. Applicants cannot read internal screening/review records through
+   management endpoints.
 
-## Rent, deposits, and payments
+Application statuses include `SUBMITTED`, `UNDER_REVIEW`, `SCREENING`,
+`APPROVED`, `REJECTED`, and `WITHDRAWN`. Screening statuses include
+`PENDING`, `IN_PROGRESS`, `PASSED`, `FAILED`, and `NEEDS_REVIEW`.
 
-1. After a lease is activated, an owner, assigned property manager, or accountant creates its monthly rent schedule. The schedule uses the lease's payment due day.
-2. The monthly charge generator creates one charge per lease and billing month/year. The charge starts with `balance == amount`; duplicate generation returns the existing charge. Due days beyond a month's length are clamped to that month's last day.
-3. Deposit records are separate from rent charges. Deposit payments only update the deposit's paid amount and status; they never create or reduce rent allocations.
-4. A payment is recorded as `PENDING` with a unique reference. It can then be allocated across one or more of that tenant's rent charges. Allocations must sum to the payment amount and cannot exceed any charge's remaining balance.
-5. Allocation updates each rent charge balance and status atomically. A fully paid charge becomes `PAID`; a partial charge becomes `PARTIALLY_PAID` unless its due date has passed, in which case it remains `OVERDUE`. A receipt is generated once the payment is completed.
-6. Reversing a completed payment restores its allocations to the original charge balances and marks the payment `REVERSED`. The receipt and allocation rows remain as financial history.
-7. Charges with a positive balance become `OVERDUE` only after their due date. A generator run also creates past-due charges with `OVERDUE` status.
+## 4. Lease and tenant lifecycle
 
-Finance actions run through services and database transactions. Accountants have finance-wide access; owners and property managers are restricted to their properties; tenant users can read only their own deposits, charges, payments, and receipts.
+1. An Owner or assigned Manager creates a draft Lease from an approved
+   application after screening passes. If no Tenant account/profile exists
+   for the applicant, the service provisions one and sends a time-limited
+   password-setup email.
+2. The Lease has a term, monthly rent, security-deposit amount, and monthly
+   due day (1–31). The due day identifies the day rent is due each month;
+   months shorter than that day use their final calendar day.
+3. Lease transitions include `DRAFT → PENDING_APPROVAL → APPROVED → ACTIVE`.
+   Activation marks the Unit `OCCUPIED` and closes the public Listing.
+4. A renewal marks the old Lease `RENEWED` and creates a successor Lease
+   beginning the day after the old end date. The new Lease requires its own
+   approval and activation. Renewal does not republish the old Listing, and
+   deposit carry-forward is not automatic.
+5. Termination/expiry ends the Lease and releases the Unit when no other
+   blocking lease remains. The old Listing stays closed; create/relist a
+   separate listing if the Unit should be advertised again.
+6. Status history records lease transitions. Overlapping lease terms for the
+   same Unit are rejected.
 
-## Maintenance tickets
+## 5. Renewal alerts
 
-1. A tenant can create a ticket only for a unit marked `OCCUPIED` with a current `ACTIVE` lease belonging to that tenant. The ticket starts in `OPEN`.
-2. An owner or assigned property manager can assign an open ticket to a property manager actively assigned to the ticket's property. Assignment moves the ticket to `ASSIGNED`.
-3. Tickets move through `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, and `CLOSED` in order. Resolving a ticket requires resolution notes. Invalid transitions are rejected.
-4. An open ticket may be cancelled by its tenant or a manager with access to the property. `CANCELLED` is terminal.
-5. Ticket creation, updates, assignment, work start, resolution, closure, and cancellation atomically create corresponding activity records.
-6. Tenants can view and upload attachments only on their own tickets. Attachments are limited to JPG, JPEG, PNG, and PDF files up to 5 MB.
+The renewal service can generate idempotent alerts 90, 60, and 30 days before
+lease end. An active Lease entering its 90-day window can move to `EXPIRING`.
+Tenants can read their own alerts; Owners/Managers can manage alerts for their
+scope. The service exists, but a scheduled management command/production
+scheduler integration for renewal-alert generation is not included.
 
-Owners and property managers only see tickets for owned or actively assigned properties. Tenants see only their own tickets and activity history.
+## 6. Maintenance
 
-## Notifications
+1. A Tenant creates a ticket for a Unit in an active Lease. An Owner or
+   assigned Manager may also create tickets for tenants in eligible leases.
+2. A new ticket starts `OPEN`. Stakeholders receive notifications based on
+   the property and ticket participants.
+3. An Owner/Manager assigns the ticket to an eligible Property Manager for
+   that property. Assignment changes status to `ASSIGNED`; the assignment
+   notes are optional instructions/context.
+4. Work proceeds through `IN_PROGRESS`, `RESOLVED`, and `CLOSED`. Resolution
+   requires resolution notes. An eligible open ticket may be cancelled.
+5. Activity rows record ticket creation and workflow actions. Attachments are
+   validated by type and size.
 
-1. Notifications are created for a specific user and are unread by default. Users can list, retrieve, search, and mark read only their own notifications.
-2. The notification service marks one notification or all of the current user's unread notifications as read.
-3. Lease approval and activation, payment creation and reversal, and maintenance assignment and resolution create notifications for the tenant. Application approval and rejection notify an existing tenant account that matches the applicant's email.
-4. Renewal-alert generation creates a tenant notification only when it creates a new 90-, 60-, or 30-day alert, so rerunning the generator does not duplicate notifications for existing alerts.
-5. Notifications are created in the same transaction as the domain workflow. Application notifications require an existing tenant account; the application workflow does not provision accounts.
+## 7. Finance
 
-## Audit history
+### Rent charges
 
-1. Domain services append audit records for property archival, listing publication and closure, application approval and rejection, lease approval, activation and renewal, payment creation and reversal, and maintenance assignment and resolution.
-2. Each record captures the actor, action, model and object identifiers, optional old/new data, and request IP address and user agent where the workflow has request context.
-3. Audit records are append-only. The API is read-only and available to owners, property managers, and accountants; tenants cannot read audit history.
-4. Audit writes occur in the corresponding domain transaction, so a failed workflow does not leave a success-shaped audit record.
+1. After a Lease is active, create its monthly `RentSchedule`. The due day
+   must match the Lease payment due day.
+2. A schedule is configuration only; it does not automatically create a
+   charge. Generate charges for a selected month/year.
+3. A charge is created only when the Lease covers that month's due date.
+   Charges are unique per Lease/month/year; rerunning generation identifies
+   existing charges and leaves them unchanged.
+4. A charge starts `PENDING` if not yet due or `OVERDUE` if generated after
+   the due date. There is no automatic late-fee calculation. Partial payment
+   reduces its balance and changes its status; a fully settled charge becomes
+   `PAID`.
 
-## Reports and dashboards
+### Deposit and payments
 
-1. Reports are read-only aggregates over existing domain records; there are no report snapshots or report-specific database tables.
-2. Owner and property-manager reports are scoped to owned or actively assigned properties. Accountant reports are portfolio-wide.
-3. Tenants may access only the dashboard summary for their own leases, charges, payments, and maintenance requests. They cannot access aggregate occupancy, finance, lease, or maintenance reports.
-4. Occupancy is a current snapshot. Maintenance date filters apply to ticket creation dates, lease date ranges select leases overlapping that period, rent charges use due dates, and payment collections use payment dates.
-5. Lease reports accept `days=30`, `days=60`, or `days=90` to count active/expiring leases whose end date falls in that future window.
+1. Creating a Deposit record tracks the Lease's security-deposit obligation;
+   it does not mean money has been received. Record deposit payment separately.
+   A zero required amount is `NOT_REQUIRED`.
+2. Deposit refunds and forfeiture are handled separately from rent charges.
+3. A rent Payment records actual money received. A completed Payment means
+   that transaction was recorded and allocated; it does not mean every
+   associated rent charge is fully paid.
+4. Payment allocations can cover one or more eligible charges for that
+   Tenant. The total allocation must equal the payment amount and cannot
+   exceed a charge's remaining balance.
+5. Successful allocation updates charge balances/statuses and creates a
+   Receipt. The receipt is linked one-to-one to the Payment.
+6. Reversing a payment retains its history, marks it `REVERSED`, and restores
+   the allocated charge balances. A charge/invoice/payment should not be
+   erased as if the financial event never happened.
+7. Issuing an invoice creates/returns one Invoice for a rent charge; it is not
+   a payment or receipt.
+
+The normal flow is **Lease → Deposit/Rent Schedule → Generate monthly charge
+→ Record and allocate payment → Receipt**. The first charge may require an
+explicit business decision where the Lease starts after its monthly due day:
+there is currently no prorated first-month calculation.
+
+## 8. Notifications, audit, and reports
+
+- Notifications belong to a single user and are marked read individually or
+  in bulk. They are created by relevant application, lease, maintenance,
+  payment, and renewal workflows.
+- Audit logs capture selected sensitive actions and are append-only through
+  the application interface.
+- Reports aggregate source records at query time; they are not stored
+  snapshots. Owners and Managers see their property scope, Accountants see
+  their active-owner membership scope, and Tenants see their own dashboard.
