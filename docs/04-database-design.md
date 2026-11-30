@@ -35,41 +35,94 @@ future schema.
 
 ## Entity relationship diagram
 
+The diagram uses GitHub-compatible Mermaid flowchart syntax. Relationship
+labels show `source:target` cardinality (`1:many` or `1:0..1`) followed by
+the relationship role.
+
 ```mermaid
-erDiagram
-    USER ||--o| USER_PROFILE : has
-    USER ||--o{ TEAM_MEMBERSHIP : member
-    USER ||--o{ TEAM_MEMBERSHIP : owner
-    USER ||--o{ TEAM_INVITATION : invited_user
-    USER ||--o{ TEAM_INVITATION : invited_by
-    USER ||--o{ PROPERTY : owns
-    PROPERTY ||--o{ UNIT : contains
-    UNIT ||--o{ UNIT_IMAGE : has
-    UNIT ||--o{ LISTING : advertised_as
-    LISTING ||--o{ LISTING_IMAGE : has
-    LISTING ||--o{ RENTAL_APPLICATION : receives
-    APPLICANT ||--o{ RENTAL_APPLICATION : submits
-    RENTAL_APPLICATION ||--o| SCREENING : screened_by
-    USER ||--o| TENANT : account
-    TENANT ||--o{ LEASE : holds
-    UNIT ||--o{ LEASE : leased_under
-    RENTAL_APPLICATION ||--o{ LEASE : originates
-    LEASE ||--o{ LEASE_STATUS_HISTORY : records
-    LEASE ||--o{ RENEWAL_ALERT : generates
-    LEASE ||--o| DEPOSIT : secures
-    LEASE ||--o| RENT_SCHEDULE : schedules
-    LEASE ||--o{ RENT_CHARGE : billed_by
-    RENT_CHARGE ||--o| INVOICE : invoiced_as
-    TENANT ||--o{ PAYMENT : makes
-    PAYMENT ||--o{ PAYMENT_ALLOCATION : allocates
-    RENT_CHARGE ||--o{ PAYMENT_ALLOCATION : receives
-    PAYMENT ||--o| RECEIPT : acknowledged_by
-    TENANT ||--o{ MAINTENANCE_TICKET : requests
-    UNIT ||--o{ MAINTENANCE_TICKET : concerns
-    MAINTENANCE_TICKET ||--o{ MAINTENANCE_ACTIVITY : records
-    MAINTENANCE_TICKET ||--o{ MAINTENANCE_ATTACHMENT : includes
-    USER ||--o{ NOTIFICATION : receives
-    USER ||--o{ AUDIT_LOG : performs
+flowchart LR
+    subgraph ACCOUNTS[Accounts]
+        USER[User]
+        USER_PROFILE[User profile]
+        TEAM_MEMBERSHIP[Team membership]
+        TEAM_INVITATION[Team invitation]
+    end
+
+    subgraph PORTFOLIO[Properties and listings]
+        PROPERTY[Property]
+        UNIT[Unit]
+        UNIT_IMAGE[Unit image]
+        LISTING[Listing]
+        LISTING_IMAGE[Listing image]
+    end
+
+    subgraph APPLICATIONS[Applications]
+        APPLICANT[Applicant]
+        RENTAL_APPLICATION[Rental application]
+        SCREENING[Screening]
+    end
+
+    subgraph LEASES[Leases]
+        TENANT[Tenant]
+        LEASE[Lease]
+        LEASE_STATUS_HISTORY[Lease status history]
+        RENEWAL_ALERT[Renewal alert]
+    end
+
+    subgraph FINANCE[Finance]
+        DEPOSIT[Deposit]
+        RENT_SCHEDULE[Rent schedule]
+        RENT_CHARGE[Rent charge]
+        INVOICE[Invoice]
+        PAYMENT[Payment]
+        PAYMENT_ALLOCATION[Payment allocation]
+        RECEIPT[Receipt]
+    end
+
+    subgraph MAINTENANCE[Maintenance]
+        MAINTENANCE_TICKET[Maintenance ticket]
+        MAINTENANCE_ACTIVITY[Maintenance activity]
+        MAINTENANCE_ATTACHMENT[Maintenance attachment]
+    end
+
+    subgraph OPERATIONS[Operations]
+        NOTIFICATION[Notification]
+        AUDIT_LOG[Audit log]
+    end
+
+    USER -->|1:0..1 has| USER_PROFILE
+    USER -->|1:many member| TEAM_MEMBERSHIP
+    USER -->|1:many owner| TEAM_MEMBERSHIP
+    USER -->|1:many invited_user| TEAM_INVITATION
+    USER -->|1:many invited_by| TEAM_INVITATION
+    USER -->|1:many owns| PROPERTY
+    PROPERTY -->|1:many contains| UNIT
+    UNIT -->|1:many has| UNIT_IMAGE
+    UNIT -->|1:many advertised_as| LISTING
+    LISTING -->|1:many has| LISTING_IMAGE
+    LISTING -->|1:many receives| RENTAL_APPLICATION
+    APPLICANT -->|1:many submits| RENTAL_APPLICATION
+    RENTAL_APPLICATION -->|1:0..1 screened_by| SCREENING
+    USER -->|1:0..1 account| TENANT
+    TENANT -->|1:many holds| LEASE
+    UNIT -->|1:many leased_under| LEASE
+    RENTAL_APPLICATION -->|1:many originates| LEASE
+    LEASE -->|1:many records| LEASE_STATUS_HISTORY
+    LEASE -->|1:many generates| RENEWAL_ALERT
+    LEASE -->|1:0..1 secures| DEPOSIT
+    LEASE -->|1:0..1 schedules| RENT_SCHEDULE
+    LEASE -->|1:many billed_by| RENT_CHARGE
+    RENT_CHARGE -->|1:0..1 invoiced_as| INVOICE
+    TENANT -->|1:many makes| PAYMENT
+    PAYMENT -->|1:many allocates| PAYMENT_ALLOCATION
+    RENT_CHARGE -->|1:many receives| PAYMENT_ALLOCATION
+    PAYMENT -->|1:0..1 acknowledged_by| RECEIPT
+    TENANT -->|1:many requests| MAINTENANCE_TICKET
+    UNIT -->|1:many concerns| MAINTENANCE_TICKET
+    MAINTENANCE_TICKET -->|1:many records| MAINTENANCE_ACTIVITY
+    MAINTENANCE_TICKET -->|1:many includes| MAINTENANCE_ATTACHMENT
+    USER -->|1:many receives| NOTIFICATION
+    USER -->|1:many performs| AUDIT_LOG
 ```
 
 The diagram omits reverse relations, nullable references, and some actors for
