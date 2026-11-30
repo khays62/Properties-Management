@@ -1,4 +1,4 @@
-import brandLogo from "../assets/logo.jpeg";
+import brandLogo from "../assets/OmniProperties1.png";
 
 export const brandColors = {
   primary: "var(--color-primary)",

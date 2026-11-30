@@ -1,6 +1,6 @@
 import { brandLogo } from "../constants/theme";
 
-export type AppLogoVariant = "expanded" | "collapsed" | "navbar";
+export type AppLogoVariant = "expanded" | "collapsed" | "navbar" | "sidebar";
 
 export interface AppLogoProps {
   variant?: AppLogoVariant;
@@ -15,7 +15,7 @@ export function AppLogo({
     return (
       <span
         className={[
-          "relative block h-10 w-10 shrink-0 overflow-hidden rounded-md bg-black",
+          "relative block h-10 w-10 shrink-0 overflow-hidden",
           className,
         ]
           .filter(Boolean)
@@ -23,20 +23,24 @@ export function AppLogo({
       >
         <img
           src={brandLogo}
-          alt="OmniTeckno logo mark"
-          className="absolute left-[-0.5rem] top-[-2.5rem] h-[7.5rem] w-[7.5rem] max-w-none"
+          alt="OmniProperties by OmniTeckno logo mark"
+          className="absolute left-0 top-[-0.125rem] h-14 w-auto max-w-none"
         />
       </span>
     );
   }
 
   const sizeClass =
-    variant === "navbar" ? "h-10 w-36" : "h-14 w-48";
+    variant === "navbar"
+      ? "h-[5.25rem] w-40 max-[640px]:h-[4.25rem] max-[640px]:w-32 max-[360px]:h-[3.75rem] max-[360px]:w-28"
+      : variant === "sidebar"
+        ? "h-[4.5rem] w-36 lg:h-24 lg:w-48"
+        : "h-20 w-40 lg:h-28 lg:w-56";
 
   return (
     <span
       className={[
-        "block shrink-0 overflow-hidden rounded-md bg-black",
+        "block shrink-0",
         sizeClass,
         className,
       ]
@@ -45,8 +49,8 @@ export function AppLogo({
     >
       <img
         src={brandLogo}
-        alt="OmniTeckno"
-        className="h-full w-full object-cover object-center"
+        alt="OmniProperties by OmniTeckno"
+        className="h-full w-full object-contain object-center"
       />
     </span>
   );

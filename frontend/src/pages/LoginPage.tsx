@@ -59,7 +59,7 @@ export function LoginPage() {
     <main className="grid min-h-screen place-items-center bg-background px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <AppLogo variant="navbar" />
+          <AppLogo variant="expanded" />
         </div>
         <Card className="space-y-6">
           <div className="space-y-2 text-center">

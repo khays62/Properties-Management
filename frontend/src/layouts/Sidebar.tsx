@@ -175,11 +175,12 @@ export function Sidebar({
       >
         <div
           className={[
-            "flex h-16 shrink-0 items-center",
+            "flex shrink-0 items-center",
+            collapsed ? "h-16" : "h-24",
             collapsed ? "justify-center px-2" : "px-4",
           ].join(" ")}
         >
-          <AppLogo variant={collapsed ? "collapsed" : "expanded"} />
+          <AppLogo variant={collapsed ? "collapsed" : "sidebar"} />
         </div>
         <SidebarNavigation collapsed={collapsed} items={items} />
         <div className="shrink-0 border-t border-white/10 p-3">
@@ -241,8 +242,8 @@ export function Sidebar({
               .filter(Boolean)
               .join(" ")}
           >
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-              <AppLogo variant="expanded" />
+            <div className="flex h-[4.5rem] shrink-0 items-center justify-between border-b border-white/10 px-4">
+              <AppLogo variant="sidebar" />
               <button
                 ref={closeButtonRef}
                 type="button"
