@@ -53,8 +53,9 @@ selector or route guard.
 - Financial workflows use decimal values, atomic allocation, and persistent
   reversal history instead of deleting a completed transaction.
 - Applicant email verification stores hashed code/token material, uses expiry
-  and attempt state, and has configured rates of 5 send attempts/hour and 10
-  verification attempts/hour.
+  and attempt state, and has configured per-IP rates of 30 send requests/hour
+  and 10 verification requests/hour. Each email also has a 60-second resend
+  cooldown and a five-incorrect-code limit.
 - Uploaded unit/listing images are limited to supported image types and 5 MB.
   Maintenance attachments are restricted to JPG/JPEG/PNG/PDF and 5 MB.
 

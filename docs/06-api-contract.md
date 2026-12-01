@@ -69,8 +69,11 @@ even if the periodic expiry command has not yet run.
 ## Applications and screenings
 
 - `POST /applications/email-verification/send/` sends an applicant code.
+  Requests are limited to 30 per client IP per hour, with a 60-second resend
+  cooldown for each email address.
 - `POST /applications/email-verification/verify/` verifies the code and
-  returns a short-lived verification token.
+  returns a short-lived verification token. Requests are limited to 10 per
+  client IP per hour, and each code allows at most five incorrect attempts.
 - `POST /applications/` is public but requires valid email verification for
   the same applicant email.
 - `/applications/` and `/applicants/` management reads/actions require an

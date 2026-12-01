@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib.auth.hashers import make_password
 from django.core import mail
+from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 from django.test import override_settings
@@ -189,6 +190,19 @@ class ApplicationsApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertFalse(RentalApplication.objects.exists())
+
+    def test_public_email_verification_send_allows_multiple_applicants_per_ip(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+        for applicant_number in range(6):
+            with self.subTest(applicant_number=applicant_number):
+                response = self.client.post(
+                    reverse("applications:email-verification-send"),
+                    {"email": f"applicant-{applicant_number}@example.com"},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_public_email_verification_code_can_be_verified_once(self):
         send_response = self.client.post(
