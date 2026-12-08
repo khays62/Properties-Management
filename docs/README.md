@@ -32,11 +32,13 @@ gaps; it does not describe unimplemented features as available.
 11. [User Guide](12-user-guide.md) — practical flows for each business role.
 12. [Deployment Guide](13-deployment-guide.md) — Linux VPS, Nginx, Gunicorn,
     releases, scheduler, and operational readiness.
-13. [Security](14-security.md) — implemented controls, known risks, and
+13. [Heroku Deployment Preparation](16-heroku-deployment.md) — Heroku
+    backend preparation, Vercel frontend, environment variables, and blockers.
+14. [Security](14-security.md) — implemented controls, known risks, and
     production checklist.
-14. [Contributing](15-contributing.md) — code organization, tests, migrations,
+15. [Contributing](15-contributing.md) — code organization, tests, migrations,
     and documentation updates.
-15. [Development Blueprint](09-development-blueprint.md) — source tree,
+16. [Development Blueprint](09-development-blueprint.md) — source tree,
     developer commands, and background operations.
 
 ## Source-of-truth policy

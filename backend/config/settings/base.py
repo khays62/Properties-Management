@@ -1,6 +1,7 @@
 from pathlib import Path
 import os
 
+import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -42,6 +43,11 @@ CORS_ALLOWED_ORIGINS = [
     for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 CORS_ALLOW_CREDENTIALS = _get_bool_setting("CORS_ALLOW_CREDENTIALS")
 
 INSTALLED_APPS = [
@@ -70,6 +76,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -99,29 +106,43 @@ TEMPLATES = [
 ASGI_APPLICATION = "config.asgi.application"
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB", ""),
-        "USER": os.getenv("POSTGRES_USER", ""),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD", ""),
-        "HOST": os.getenv("POSTGRES_HOST", ""),
-        "PORT": os.getenv("POSTGRES_PORT", ""),
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if DATABASE_URL:
+    DATABASES = {
+        "default": dj_database_url.config(
+            default=DATABASE_URL,
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=not DEBUG,
+        )
     }
-}
-missing_database_settings = [
-    setting
-    for setting in ("NAME", "USER", "HOST", "PORT")
-    if not DATABASES["default"][setting]
-]
-if missing_database_settings:
-    missing_environment_variables = ", ".join(
-        f"POSTGRES_{setting}" for setting in missing_database_settings
-    )
-    raise ImproperlyConfigured(
-        "Missing required PostgreSQL environment variables: "
-        f"{missing_environment_variables}."
-    )
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("POSTGRES_DB", ""),
+            "USER": os.getenv("POSTGRES_USER", ""),
+            "PASSWORD": os.getenv("POSTGRES_PASSWORD", ""),
+            "HOST": os.getenv("POSTGRES_HOST", ""),
+            "PORT": os.getenv("POSTGRES_PORT", ""),
+        }
+    }
+    missing_database_settings = [
+        setting
+        for setting in ("NAME", "USER", "HOST", "PORT")
+        if not DATABASES["default"][setting]
+    ]
+    if missing_database_settings:
+        missing_environment_variables = ", ".join(
+            f"POSTGRES_{setting}" for setting in missing_database_settings
+        )
+        raise ImproperlyConfigured(
+            "Set DATABASE_URL or provide the required PostgreSQL environment "
+            f"variables: {missing_environment_variables}."
+        )
+
+if DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+    raise ImproperlyConfigured("Only PostgreSQL database URLs are supported.")
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.getenv("TIME_ZONE", "Africa/Mogadishu")
@@ -130,6 +151,14 @@ USE_TZ = True
 
 STATIC_URL = os.getenv("STATIC_URL", "/static/")
 STATIC_ROOT = _get_path_setting("STATIC_ROOT", BASE_DIR / "staticfiles")
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 MEDIA_URL = os.getenv("MEDIA_URL", "/media/")
 MEDIA_ROOT = _get_path_setting("MEDIA_ROOT", BASE_DIR / "media")
 

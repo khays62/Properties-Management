@@ -172,6 +172,7 @@ Start at the [documentation index](docs/README.md). Key references:
 | [Installation](docs/11-installation-and-environment.md) | Local setup and environment configuration |
 | [User guide](docs/12-user-guide.md) | Role-based day-to-day usage |
 | [Deployment](docs/13-deployment-guide.md) | Linux VPS deployment guidance |
+| [Heroku preparation](docs/16-heroku-deployment.md) | Heroku API and Vercel frontend preparation |
 | [Security](docs/14-security.md) | Current controls, risks, and checklist |
 | [Contributing](docs/15-contributing.md) | Engineering workflow and review checklist |
 
@@ -182,11 +183,12 @@ data. `VITE_` environment values are compiled into browser assets and must not
 contain secrets. Production requires HTTPS, a production email backend,
 restricted CORS/hosts, PostgreSQL backups, and a durable media strategy.
 
-The repository targets a Linux VPS with Nginx and Gunicorn, but does not
-include ready-to-deploy Nginx/systemd configuration. The current audit-log
-query is role-gated but not portfolio-scoped; review this exposure before
-production. See the [security guide](docs/14-security.md) and
-[deployment guide](docs/13-deployment-guide.md).
+The repository includes Linux VPS deployment guidance and a separate Heroku
+preparation guide; neither environment has been deployed by this change. The
+current audit-log query is role-gated but not portfolio-scoped; review this
+exposure before production. See the [security guide](docs/14-security.md),
+[VPS deployment guide](docs/13-deployment-guide.md), and
+[Heroku preparation](docs/16-heroku-deployment.md).
 
 ## Contributing
 
